@@ -11,6 +11,7 @@
 // Run on the VPS: node scripts/sms-consent-backfill.js          (dry run, changes nothing)
 //                 node scripts/sms-consent-backfill.js --apply
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
+require('../services/db'); // initializes Firebase
 const admin = require('firebase-admin');
 const cadence = require('../services/cadence');
 const ghl = require('../services/ghl');
