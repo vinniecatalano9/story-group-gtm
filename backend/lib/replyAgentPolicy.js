@@ -67,6 +67,24 @@ function config(env = process.env) {
 
 const first = s => String(s || '').trim().split(/\s+/)[0] || '';
 
+// Vincent's exact lines (11/18 price, 11/30 wrong person). Code writes them so the model can't drift
+// (the 11/30 test had it swap "Free for 15 minutes this week?" for times, and improvise the wrong person line).
+const PRICE_LINES = name => [
+  `Fair question${name ? ` ${name}` : ''}, we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly.`,
+  "The first call is where we figure out where you'd fit and what it'd run. Free for 15 minutes this week?",
+];
+function wrongPersonLine(company) {
+  let co = String(company || '').trim();
+  try { co = require('./normalize').cleanCompanyName(co) || co; } catch (e) { /* keep raw */ }
+  const whose = co ? `${co}'s` : 'your';
+  return `Appreciate you saying so. Who's the right person to talk to about ${whose} press and visibility? Happy to go straight to them.`;
+}
+// A door-open no names the door. "Not a fit" or "No thanks" alone is a flat no: no reply.
+const DOOR_OPEN = /keep (me|us|you) in mind|some ?day|down the (road|line)|stay in touch|in the future|future reference|another time|reach (back )?out (again|later)|circle back|not (right )?now|at this time|for now|yet\b|maybe later/i;
+// They pointed us at someone by name or email: Vincent takes it from there.
+const NAMES_CONTACT = /@|reach out to|contact (him|her|them|our)|talk to|speak (with|to)|connect with|cc'?d|copied/i;
+const DOWS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
 /** "March 2027" (or "March") -> the 1st of that month at noon UTC, always in the future. Default 3 months out. */
 function followUpDate(followUpMonth, now = new Date()) {
   const m = String(followUpMonth || '').match(/([A-Za-z]+)(?:\s+(\d{4}))?/);
@@ -176,6 +194,14 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
       action = 'BOOK';
       const start = parseET(cls && cls.picked_time_et);
       gate('picked_time', !!start, `picked ${cls && cls.picked_time_et}`);
+      // The picked day must be named somewhere we can see: their message or our offer in the thread.
+      // "I'm free at 2" with no day on the table is a guess.
+      if (start) {
+        const pz = require('./zoned').parts(start, 'America/New_York');
+        const said = [text, ...(thread || []).slice(-4).map(t => t.text)].join('\n').toLowerCase();
+        const named = said.includes(DOWS[pz.dow]) || said.includes(`${MONTHS[pz.m - 1].toLowerCase()} ${pz.d}`) || said.includes(`${pz.m}/${pz.d}`) || /\b(today|tomorrow)\b/.test(said);
+        gate('day_named', named, `${DOWS[pz.dow]} ${pz.m}/${pz.d} not named in the thread`);
+      }
       gate('time_ahead', !!start && start.getTime() - now.getTime() >= 2 * 3600e3 && start.getTime() - now.getTime() <= 30 * 864e5, 'at least 2 hours and at most 30 days out');
       out.start = start ? start.toISOString() : null;
       out.email = theirEmail({ cls, reply, thread });
@@ -206,18 +232,25 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
       break;
     }
     case 'close_line':
+      // A flat no the model called soft: no reply, per Vincent.
+      if (!DOOR_OPEN.test(text)) { action = 'CLOSE'; break; }
       msg = CLOSE_LINE;
       break;
     case 'no_reply':
       action = 'CLOSE';
       break;
     case 'price':
-      msg = draft;
-      gate('price_line', /\$10,000/.test(draft) && !/\$(?!10,000)\d/.test(draft), 'first price answer must be the $10,000 line and nothing else');
+      msg = channel === 'linkedin' ? PRICE_LINES(name).join('\n\n') : PRICE_LINES(name).join(' ');
       break;
     case 'repeat':
       msg = draft;
       gate('answered_like_before', !!(cls && cls.example_match && cls.example_match.sim >= cfg.repeatMinSim), `closest past reply similarity ${cls && cls.example_match ? cls.example_match.sim : 'none'}`);
+      break;
+    case 'draft':
+      if (type === 'referral') {
+        gate('no_named_contact', !NAMES_CONTACT.test(text), 'they named someone to contact');
+        msg = wrongPersonLine(reply.company_name);
+      } else msg = draft;
       break;
     default:
       msg = draft;

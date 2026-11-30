@@ -36,14 +36,15 @@ t('picked time on LinkedIn with no email asks for it', () => {
   assert.equal(d.text, "Great. What's the best email for the invite?");
 });
 t('picked time with email books and confirms with day, date and time', () => {
-  const d = p.decide({ ...base, cls: cls('picked_time', { picked_time_et: '2026-12-03T11:00' }), reply: reply('11 works, dana@acme.com') });
+  const thread = [{ from: 'us', text: 'Great. Are you free Thursday, December 3 at 11 AM or 3 PM EST?' }];
+  const d = p.decide({ ...base, thread, cls: cls('picked_time', { picked_time_et: '2026-12-03T11:00' }), reply: reply('11 works, dana@acme.com') });
   assert.equal(d.action, 'BOOK', d.failed.join());
   assert.equal(d.email, 'dana@acme.com');
   assert.equal(d.text, 'Great, just sent you an invite for Thursday, December 3 at 11 AM EST.');
   assert.equal(d.start, '2026-12-03T16:00:00.000Z');
 });
 t('email channel uses the lead email for the invite', () => {
-  const d = p.decide({ ...base, channel: 'email', facts: null, cls: cls('picked_time', { picked_time_et: '2026-12-03T15:00' }), reply: reply('3 works', { email: 'dana@acme.com' }) });
+  const d = p.decide({ ...base, channel: 'email', facts: null, cls: cls('picked_time', { picked_time_et: '2026-12-03T15:00' }), reply: reply('Thursday at 3 works', { email: 'dana@acme.com' }) });
   assert.equal(d.action, 'BOOK', d.failed.join());
   assert.equal(d.email, 'dana@acme.com');
 });
@@ -80,10 +81,25 @@ t('first price ask sends the $10,000 line', () => {
   assert.equal(d.action, 'SEND', d.failed.join());
   assert(!/Message 1/.test(d.text));
 });
-t('a price draft with another number is a tap', () => {
-  const d = p.decide({ ...base, cls: cls('cost_question', { draft_response: 'We start at $10,000, growth from $7,500. Free this week?' }), reply: reply('Cost?') });
-  assert.equal(d.action, 'TAP');
-  assert(d.failed.includes('price_line'));
+t('price always goes out in his exact words, whatever the model drafted', () => {
+  const d = p.decide({ ...base, cls: cls('cost_question', { draft_response: 'We start at $10,000, growth from $7,500. Are you free Thursday at 11?' }), reply: reply('Cost?') });
+  assert.equal(d.action, 'SEND', d.failed.join());
+  assert(d.text.endsWith('Free for 15 minutes this week?') && !d.text.includes('7,500'));
+});
+t('a flat no the model called soft gets no reply', () => {
+  assert.equal(p.decide({ ...base, cls: cls('soft_no'), reply: reply('Not a fit.') }).action, 'CLOSE');
+});
+t('wrong person gets his exact line', () => {
+  const d = p.decide({ ...base, cls: cls('referral', { draft_response: 'what is your CMO name?' }), reply: reply("I'm not the right person, our CMO handles it") });
+  assert.equal(d.text, "Appreciate you saying so. Who's the right person to talk to about Acme's press and visibility? Happy to go straight to them.");
+});
+t('wrong person who names a contact goes to Vincent', () => {
+  const d = p.decide({ ...base, cls: cls('referral'), reply: reply('Please reach out to Alex at alex@acme.com') });
+  assert(d.failed.includes('no_named_contact'));
+});
+t('a picked time with no day on the table is a tap', () => {
+  const d = p.decide({ ...base, cls: cls('picked_time', { picked_time_et: '2026-12-02T14:00' }), reply: reply('I am free at 2pm, sydney@x.com') });
+  assert(d.failed.includes('day_named'));
 });
 t('someone who knows us is a tap', () => {
   const d = p.decide({ ...base, cls: cls('interested'), reply: reply('Great to hear from you! Sure, let us talk') });
