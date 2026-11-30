@@ -213,6 +213,25 @@ async function getContact(contactId) {
   return (await api('GET', `/contacts/${contactId}`)).contact || null;
 }
 
+// Custom field names by id (the contact API returns ids only). Cached for the process.
+let _fieldNames = null;
+async function fieldNames() {
+  if (_fieldNames) return _fieldNames;
+  const d = await api('GET', `/locations/${LOCATION()}/customFields`);
+  _fieldNames = Object.fromEntries((d.customFields || []).map(f => [f.id, f.name]));
+  return _fieldNames;
+}
+
+/** A contact's custom field value by its display name (case-insensitive), or ''. */
+async function contactField(contact, name) {
+  if (!contact || !Array.isArray(contact.customFields)) return '';
+  const names = await fieldNames();
+  const want = String(name).toLowerCase();
+  const f = contact.customFields.find(x => String(names[x.id] || '').toLowerCase() === want);
+  const v = f ? f.value : '';
+  return Array.isArray(v) ? v.join(', ') : String(v == null ? '' : v).trim();
+}
+
 /** A contact's email, E.164 phone and name: the shape leadIntake.contactKeys returns. */
 function contactKeys(c) {
   const email = String((c && c.email) || '').toLowerCase();
@@ -444,7 +463,7 @@ async function ownerOf({ email, phone } = {}) {
 module.exports = {
   isConfigured, on, api, USERS, ME, userName, dealPipelineIds,
   pipeline, stageFor, stageNames, checkConfig, intakePipelineIds,
-  findContact, findOrCreateContact, getContact, contactKeys, findOrCreateBusiness, addNote, notes,
+  findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
   searchOpps, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
   pushScorecard, tasksDue, oppsSince, ownerOf, contactUrl, oppUrl,
 };

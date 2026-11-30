@@ -61,8 +61,23 @@ async function fromGhl(oppId) {
   const contactId = o && (o.contactId || (o.contact && o.contact.id));
   if (!contactId) return { found: false, lead_id: oppId, crm: 'ghl' };
   const note = (await ghl.notes(contactId)).map(n => n.bodyText || n.body || '').find(t => NOTE_RE.test(t));
-  if (!note) return { found: false, lead_id: oppId, contact_id: contactId, crm: 'ghl' };
-  return { found: true, has_note: true, lead_id: oppId, contact_id: contactId, note: parseNote(note), cf: {}, crm: 'ghl' };
+  // The website form's consent box lands on the contact (11/30): no note needed.
+  const contact = await ghl.getContact(contactId).catch(() => null);
+  const ghlConsent = await ghlConsentOf(contact).catch(() => null);
+  const interest = contact ? await ghl.contactField(contact, 'Service Interest').catch(() => '') : '';
+  if (!note && !ghlConsent && !interest) return { found: false, lead_id: oppId, contact_id: contactId, crm: 'ghl' };
+  return { found: true, has_note: !!note, lead_id: oppId, contact_id: contactId, note: note ? parseNote(note) : null, cf: interest ? { 'Service Interest': interest } : {}, crm: 'ghl', ghl_consent: ghlConsent };
+}
+
+// GHL contact field the website contact form fills with the SMS consent box (11/30/2026).
+const GHL_CONSENT_FIELD = 'Assessment SMS Consent';
+
+/** 'yes' | 'no' | null from a GHL contact's consent field. */
+async function ghlConsentOf(contact) {
+  const v = String(await require('./ghl').contactField(contact, GHL_CONSENT_FIELD)).toLowerCase();
+  if (/^(yes|true|y|1|i agree|agree)/.test(v)) return 'yes';
+  if (/^(no|false|n|0)\b/.test(v)) return 'no';
+  return null;
 }
 
 /** Everything Nutshell has from the form for one lead, or { found: false }. */
@@ -155,6 +170,13 @@ function leadPatch(found, lead = {}) {
       landing_page: n.landing_page, submitted_from: n.submitted_from, referrer: n.referrer,
     };
   }
+  // GHL leads: the consent box from the contact field when the note didn't give one.
+  if (found.ghl_consent && !patch.sms_consent && !lead.sms_consent) {
+    patch.sms_consent = found.ghl_consent;
+    patch.sms_consent_at = null;
+    patch.sms_consent_text = `GHL contact field "${GHL_CONSENT_FIELD}": ${found.ghl_consent}`;
+  }
+  if (cf['Service Interest']) form.service_interest = cf['Service Interest'];
   if (!lead.company && form.company) patch.company = form.company;
   return patch;
 }
@@ -352,4 +374,4 @@ async function backfill({ apply = false, only = null } = {}) {
   return { apply, rule: consentRuleOn() ? 'on' : 'off', leads: out };
 }
 
-module.exports = { parseNote, fromNutshell, parseAssessment, assessmentFrom, leadPatch, textBlock, canTextConsent, view, cardLines, sheetCells, packageFit, tiers, timelineLabel, undash, backfill, consentRuleOn };
+module.exports = { parseNote, fromNutshell, fromGhl, ghlConsentOf, GHL_CONSENT_FIELD, parseAssessment, assessmentFrom, leadPatch, textBlock, canTextConsent, view, cardLines, sheetCells, packageFit, tiers, timelineLabel, undash, backfill, consentRuleOn };
