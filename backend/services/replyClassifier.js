@@ -142,7 +142,28 @@ function enforceVideoYes(result, { channel, replyText, firstName, company, slots
   };
 }
 
-function buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer }) {
+// The thread so far, oldest first, as the prompt shows it. Reply agent v2
+// (2026-11-30): the drafter used to see only their newest message, so "Sure"
+// after "Want me to send the clip?" got times instead of the clip.
+function threadBlock(thread, replyText) {
+  const turns = (Array.isArray(thread) ? thread : [])
+    .filter(t => t && String(t.text || '').trim())
+    .map(t => ({ from: t.from === 'us' ? 'US' : 'THEM', text: String(t.text).trim() }));
+  // Their newest message is shown on its own below; don't repeat it here.
+  const last = turns[turns.length - 1];
+  if (last && last.from === 'THEM' && last.text === String(replyText || '').trim()) turns.pop();
+  if (!turns.length) return '';
+  const shown = turns.slice(-8).map(t => `${t.from}: ${t.text.length > 700 ? t.text.slice(0, 700) + '...' : t.text}`);
+  const ourLast = [...turns].reverse().find(t => t.from === 'US');
+  return `
+=== THE THREAD SO FAR (oldest first, their newest message is below) ===
+${turns.length > 8 ? '(earlier messages left out)\n' : ''}${shown.join('\n\n')}
+=== END THREAD ===
+Read the thread before you classify. A short reply ("Sure", "Yes", "Sounds good", "That works") answers OUR LAST MESSAGE${ourLast ? `, which was: "${ourLast.text.slice(0, 300)}"` : ''}. If we offered times and they say yes or name one, they picked a time. If we already answered a question earlier in the thread, do not answer it the same way twice.
+`;
+}
+
+function buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock }) {
   const isLinkedIn = channel === 'linkedin';
 
   const channelGuidance = isLinkedIn
@@ -224,7 +245,8 @@ ${channelGuidance}
 FROM: ${email || 'unknown'}
 COMPANY: ${company || 'Unknown company'}
 FIRST NAME: ${name}
-PROSPECT MESSAGE:
+${threadBlock(thread, replyText)}
+PROSPECT MESSAGE (their newest):
 ${replyText}
 ${ctaContext}
 TODAY IS: ${todayDow || '(not provided)'}
@@ -242,7 +264,7 @@ ${feedback}
 Rewrite the draft applying that note. Change what they asked for and leave the
 rest alone — do not rewrite lines they did not comment on, and do not lose the
 booking ask. Every rule below still applies: no dashes, no exclamation points,
-day name or date but never both, and no calendar link on LinkedIn.
+every day carries its date, and no calendar link on LinkedIn.
 ` : ''}
 ${referralBlock}${videoBlock}
 === STEP 1 — CLASSIFY ===
@@ -257,13 +279,16 @@ Match the prospect's message to one of these, prefer the most specific:
 | send_info | Asks for a deck, one-pager, or case studies by email instead of a call |
 | why_reach_out | "why are you reaching out," "how did you find me" |
 | guarantee | "guarantee results," "is this paid/free," "pay-to-play," "commission," "pay-per-placement" |
-| timing_objection | "not right now," "circle back in Q4," "after the new year," "revisit in a few months" |
+| timing_objection | "not right now," "maybe later," "circle back in Q4," "after the new year," "revisit in a few months" |
+| soft_no | A no that leaves the door open with no timing: "keep me in mind," "maybe someday," "let's stay in touch" |
+| picked_time | They accepted one of the times we offered, named their own time, or said "that works" to our times |
+| their_link | They sent their own booking link (Calendly etc.) or asked us to book through it |
 | budget_cycle | Budget is COMMITTED or ALLOCATED for the year, "keep us in mind for 2027 planning," "next fiscal" |
 | spec_demand | They already had the first price answer and want a structured comparison: "minimum monthly fee," "apples to apples," "what exactly do I get for that," "I know these numbers for other agencies" |
 | competence_test | Wants angles, outlets or a reporter BEFORE agreeing to a call. "Rather than a discovery call, send over..." "research me and write up a synopsis" |
 | evaluator | An agency contact, PR rep, marketing manager or EA is replying on the buyer's behalf and is evaluating us |
 | times_rejected | They want to talk but neither proposed time works |
-| not_interested | "not interested," "remove me," "take me off," "no thanks" |
+| not_interested | "not interested," "remove me," "take me off," "no thanks," "we already have an agency," "we do it in house," angry or threatening |
 | referral | They are pointing you to someone else, or say they are not the right person |
 | ghost_followup | No new prospect message. We are following up on a thread that has gone quiet. |
 | re_engage | THEY are coming back after going dark, often apologizing for the delay |
@@ -393,12 +418,10 @@ The useful question is when you actually build the ${'[2027]'} plan, because tha
 
 When does that start for you?"
 
---- TIMING_OBJECTION ("not right now," "circle back in Q4") ---
-Do NOT promise to circle back. Pin an actual date now. A promise is something we have to remember and re-earn; a date on the calendar is already real, and they can always move it. Nobody has their calendar planned three months out, so you will usually just get "that works."
-Use noon for anything far out. It is vague and specific at the same time.
-"That sounds fair. How about we put something on the calendar for [August 3rd] around noon?"
-Optionally add, to get the intel: "Is the hold-up bandwidth, or is press just not the priority this year?"
-Pick a real date consistent with the timing they named. Use the date form here, not the day name.
+--- TIMING_OBJECTION ("not right now," "maybe later," "circle back in Q4," "reach out after the new year") ---
+Vincent's line (2026-11-30), one message, word for word, nothing added:
+"No worries ${name}, I'll reach back out in [Month]."
+[Month] is the month they named ("after the new year" = January, "Q2" = April, "in a few months" = three months from today). If they named no timing, use the month three months from today. Put that month and its year in follow_up_month ("March 2027"). We snooze the thread and follow up then, so no times, no link, no question.
 
 --- TIMES_REJECTED ("neither of those work") ---
 LinkedIn (no link, offer another time and take it off their plate):
@@ -424,9 +447,19 @@ Several ghosts deep, give them a face-saving out so replying costs them nothing:
 
 How many follow-ups is graded by what they objected to, not a flat count: about 6 for anyone who asked for case studies or proof (that is real evaluation behavior), about 3 for price-first askers, and for a timing objection wait until the date they actually named.
 
---- NOT_INTERESTED ---
-Reply once with Vincent's close line, then stop. Do not try to convince.
+--- NOT_INTERESTED (flat no, "already have an agency", "we do it in house", "unsubscribe", angry or "I'll report you") ---
+No reply at all (Vincent, 2026-11-30). draft_response='', tag "Not Interested", subsequence "".
+
+--- SOFT_NO ("keep me in mind", "not for us right now but maybe someday", "let's stay in touch", no timing named) ---
+Vincent's close line, word for word, once, then stop. Do not try to convince.
 "No worries. Best of luck, and please reach out if you're ever looking for something like this in the future."
+
+--- PICKED_TIME (they said yes to one of the times we offered, named their own time, or said "that works") ---
+Put the exact time they picked in picked_time_et as Eastern wall time "YYYY-MM-DDTHH:MM", worked out from the thread and today's date (convert their time zone to Eastern). If they said "either works" or "both", pick our first offered time. Put their email in their_email if it is in the thread or their message.
+Draft: "Great, just sent you an invite for [Day, Month D at H:MM AM/PM] EST." The code fills the real time after it books; if the email is missing on LinkedIn, the code asks for it instead.
+
+--- THEIR_LINK (they sent their own booking link or asked us to book through it) ---
+draft_response="", suggested_action="They sent their own booking link: book it by hand." Vincent books these himself.
 
 --- RE_ENGAGE (they came back on their own) ---
 "Hey ${name}, good to hear from you. Does [day] at [time] work to pick it back up?"
@@ -440,11 +473,11 @@ draft_response='', suggested_action='Wait until return / clean from list.'
 === NON-NEGOTIABLES ===
 - Email length: 1-3 sentences (4 max). LinkedIn: 2-3 back-to-back messages.
 - ${linkRule}
-- End on a question. The reply must contain a question mark, and the final message must end with one. When you hand the ball back, give them something to answer instead of a flat statement they can leave sitting.
+- End on a question. The reply must contain a question mark, and the final message must end with one. Exceptions: the TIMING_OBJECTION line, the SOFT_NO close line and the PICKED_TIME confirmation are statements, word for word. When you hand the ball back, give them something to answer instead of a flat statement they can leave sitting.
 - NO exclamation points. Before the first call especially. It is a hierarchy game: we are requesting the meeting, so it has to read like the professional, not like someone excited. Over-excitement drops our status.
 - NO apologies we do not owe. If THEY rescheduled or went quiet, there is nothing to be sorry for.
 - Casual is good, it proves a human wrote it. Cheery is what to avoid. They are not the same thing.
-- Day name OR date, never both. Next week is just "Monday" (there is only one). Further out is just "August 10th". "Monday, August 10th" is redundant clutter.
+- Every day you name carries its date, always: "Thursday, December 3". Never a bare weekday ("Thursday", "next week", "Monday"). Always TWO times on that one day, Eastern: "Are you free Thursday, December 3 at 11 AM or 2 PM EST?" (Vincent, 2026-11-30; this replaces the old day-or-date rule).
 - Pricing: on the FIRST cost question, answer the way Vincent does (2026-11-18): "we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly", then bring it to the call. That one starting number only. ONLY if they press again and will not book without more do you give the fuller starting numbers: PR programs from $10,000 a month, growth only engagements from $7,500, and the one time $5,500 Kickstart if they want to start smaller. Never the lower ladder prices, never a menu of every package.
 - For "is this paid / free / pay-to-play?": ALWAYS reframe to earned-not-paid. We do not pay outlets; the retainer is the strategy and pitching work; editorial independence is why it works. This is the #1 reason deals stall, never leave it unanswered.
 - Do NOT hardcode CNN or left-leaning outlets. Many founders are conservative-leaning and "you lost me at CNN" is real churn. Say "reporters and producers who cover your space."
@@ -458,7 +491,7 @@ Tagging is the reporting, and a positive reply with no sub-sequence is a lead we
 tag — use the Instantly interest status exactly, never invent codes:
   "Interested" — real intent: asked a question, asked for info, gave a timing signal. NOT just because they replied. A reply is not interest.
   "Meeting Booked" — a time is confirmed. "Sure, send times" is still Interested.
-  "Not Interested" — explicit no. Not for ghosting; leave those and let the sub-sequence work.
+  "Not Interested" — explicit no, including soft_no. Not for ghosting; leave those and let the sub-sequence work.
   "Wrong Person" — referred elsewhere, or not the decision maker.
   "Out of Office" — auto-reply.
   "" — leave empty for bounce, or when the existing tag should not change (ghost_followup).
@@ -474,21 +507,52 @@ Return ONE JSON object only, no other text:
   "classification": "<one of the labels in Step 1>",
   "sentiment": "positive" | "neutral" | "negative",
   "summary": "<1 sentence summary of the prospect's reply>",
-  "suggested_macro": "<COST_QUESTION | COST_QUESTION_REPEAT | SPEC_DEMAND | MORE_INFO | SEND_INFO | SEND_VIDEO | WHY_REACH_OUT | GUARANTEE | COMPETENCE_TEST | EVALUATOR | TIMING_OBJECTION | BUDGET_CYCLE | TIMES_REJECTED | INTERESTED_SOFT_ASK | GHOST_FOLLOWUP | RE_ENGAGE | REFERRAL | NOT_INTERESTED | NONE>",
+  "suggested_macro": "<COST_QUESTION | COST_QUESTION_REPEAT | SPEC_DEMAND | MORE_INFO | SEND_INFO | SEND_VIDEO | WHY_REACH_OUT | GUARANTEE | COMPETENCE_TEST | EVALUATOR | TIMING_OBJECTION | BUDGET_CYCLE | TIMES_REJECTED | INTERESTED_SOFT_ASK | PICKED_TIME | GHOST_FOLLOWUP | RE_ENGAGE | REFERRAL | SOFT_NO | NOT_INTERESTED | NONE>",
   "suggested_action": "<brief 1-line action, e.g. 'Reply with soft ask, no link.' or 'Tag as Not Interested.'>",
   "tag": "<Interested | Meeting Booked | Not Interested | Wrong Person | Out of Office | >",
   "subsequence": "<Call Time Sent | Objection Follow-Up | >",
   "followups_recommended": <integer: 6 for proof/case-study askers and competence_test, 3 for price-first, 0 where no chase applies>,
-  "draft_response": "<the actual reply text. For LinkedIn, separate Message 1 / 2 / 3 with blank lines and prefix each line. For email, single block. Empty string for not_interested / ooo / bounce.>"
+  "draft_response": "<the actual reply text. For LinkedIn, separate Message 1 / 2 / 3 with blank lines and prefix each line. For email, single block. Empty string for not_interested / ooo / bounce / their_link.>",
+  "confidence": <0 to 1: how sure you are of the classification AND that the draft is what Vincent would send as is>,
+  "known_relationship": <true if they are a current client, a friend, or someone who clearly already knows Vincent, Aaron or Story Group personally (not just from our outreach); else false>,
+  "picked_time_et": "<YYYY-MM-DDTHH:MM Eastern for picked_time, else empty>",
+  "their_email": "<their email if it is in their message or the thread, else empty>",
+  "follow_up_month": "<Month YYYY for timing_objection, else empty>",
+  "answered_before": <true if we already answered this same question earlier in the thread; else false>
 }
 
+${examplesBlock || ''}
 Return ONLY the JSON object. No preamble, no markdown fences.`;
 }
 
-async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '' }) {
+// A thread whose last message from us offered the example clip is a video
+// thread even when the campaign name didn't come through (queueSync cards).
+const CLIP_OFFER = /\b(30 second clip|example (?:clip|video)|share (?:the|an) (?:clip|example|video)|send (?:you )?the clip)\b/i;
+function lastFromUs(thread) {
+  const t = (Array.isArray(thread) ? thread : []).filter(x => x && x.from === 'us' && String(x.text || '').trim());
+  return t.length ? String(t[t.length - 1].text) : '';
+}
+
+/**
+ * @param thread        prior turns, oldest first: [{ from: 'us'|'them', text }]. Optional.
+ * @param useExamples   inject the 4 closest real past replies (default on; REPLY_EXAMPLES=off disables).
+ * @param excludeThread golden-example thread id to leave out (the offline test passes its own).
+ */
+async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '', thread = null, useExamples = undefined, excludeThread = null }) {
   // Weekday plus the full date in Eastern, so drafts can pin "Thursday, October 22".
   const todayDow = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const offer = offerFor(campaignName);
+  const offer = offerFor(campaignName) || (CLIP_OFFER.test(lastFromUs(thread)) ? 'video' : '');
+
+  let examplesBlock = '';
+  let examples = [];
+  const examplesOn = useExamples !== undefined ? useExamples : String(process.env.REPLY_EXAMPLES || 'on').toLowerCase() !== 'off';
+  if (examplesOn && !feedback) try {
+    const ge = require('../lib/goldenExamples');
+    examples = ge.nearest({ text: replyText, channel: channel === 'email' ? 'email' : 'linkedin', k: 4, excludeThread });
+    examplesBlock = ge.formatForPrompt(examples);
+  } catch (e) {
+    console.warn('[replyClassifier] examples failed:', e.message);
+  }
 
   // Sector-matched proof. No match means no proof point rather than a generic
   // one — the prompt is explicit about that. The PR cases never fit a video thread.
@@ -502,9 +566,14 @@ async function classifyReply({ channel, email, company, replyText, firstName, sl
 
   try {
     const result = await claudeJSON(
-      buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer }),
+      buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock }),
       { timeout: 120000 }
     );
+    // The closest example's similarity rides along: the reply agent only
+    // auto-sends an unlisted question when we've answered one like it before.
+    if (result && typeof result === 'object') {
+      result.example_match = examples[0] ? { sim: Number(examples[0].sim.toFixed(3)), type: examples[0].type || '', us: examples[0].us } : null;
+    }
     // Belt and braces: the prompt bans dashes, this makes it true.
     if (result && result.draft_response) result.draft_response = stripDashes(result.draft_response);
     if (offer === 'video' && !feedback) return enforceVideoYes(result, { channel, replyText, firstName, company, slots });

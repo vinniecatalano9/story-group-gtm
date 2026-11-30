@@ -6,7 +6,7 @@ const { setLeadInterestStatus } = require('../services/instantly');
 const { syncLead } = require('../services/hubspot');
 const { syncReply: syncCoterie } = require('../services/coteriehq');
 const { notifyNewReply } = require('../services/slack');
-const { getAvailableSlots } = require('../services/calendar');
+const replyAgent = require('../services/replyAgent');
 const { onEmailReply } = require('../services/crossChannel');
 const { offerEmailReply } = require('../services/replyApprovals');
 const { notePending } = require('../services/subseqEnroll');
@@ -45,11 +45,14 @@ router.post('/', async (req, res) => {
     // Find the lead
     const lead = await getLeadByEmail(email);
 
-    // Fetch calendar availability for suggested times
-    let slots = null;
-    try { slots = await getAvailableSlots(); } catch (e) {
+    // Reply agent v2: real times from Vincent's GHL calendar, and the email
+    // thread so far (Instantly), so a short "sure" is read against what we asked.
+    let open = null;
+    try { open = await replyAgent.findReplySlots(); } catch (e) {
       console.warn('[reply] Calendar fetch failed:', e.message);
     }
+    const slots = replyAgent.toDraftSlots(open);
+    const thread = await replyAgent.emailThread(email);
 
     // Classify + draft with Claude using the unified Reply & Follow-Up Playbook
     const classification = await classifyReply({
@@ -60,6 +63,7 @@ router.post('/', async (req, res) => {
       firstName: first_name || lead?.first_name,
       slots,
       campaignName: raw.campaign_name || '',
+      thread,
     });
 
     // Store reply (include Instantly email UUID + sending account for reply-back)
@@ -156,8 +160,13 @@ router.post('/', async (req, res) => {
     try {
       const { db } = require('../services/db');
       const ref = db.collection('replies').doc(replyId);
-      Promise.resolve(offerEmailReply({ ref, reply: (await ref.get()).data() }))
-        .catch(e => console.warn('[reply] Reply Bot card failed:', e.message));
+      // Reply agent first: shadow logs only; live answers the standard ones itself (then no card).
+      Promise.resolve((async () => {
+        const saved = (await ref.get()).data();
+        const agent = await replyAgent.run({ ref, reply: { ...saved, id: replyId }, channel: 'email', cls: classification, thread, slots: open });
+        if (agent.handled) return;
+        await offerEmailReply({ ref, reply: (await ref.get()).data() });
+      })()).catch(e => console.warn('[reply] Reply Bot card failed:', e.message));
     } catch (e) {
       console.warn('[reply] Reply Bot card failed:', e.message);
     }

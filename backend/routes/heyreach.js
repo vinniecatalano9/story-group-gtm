@@ -4,6 +4,7 @@ const { evaluateReply, fetchConversation, markSeen } = require('../services/auto
 const { offerReply, paidMisread } = require('../services/replyApprovals');
 const { threadFacts, config: autoReplyConfig } = require('../lib/autoReplyPolicy');
 const { findMeetingSlots, peopleFromNote, holdSlots, releaseHolds, draftOffersSlots } = require('../services/calendar');
+const replyAgent = require('../services/replyAgent');
 const crossChannel = require('../services/crossChannel');
 const axios = require('axios');
 const router = express.Router();
@@ -376,8 +377,15 @@ router.post('/redraft', express.json(), async (req, res) => {
     // (or Aaron) adds their calendar and only shared free times are offered.
     // A calendar we can't read is said out loud, never guessed.
     const people = peopleFromNote(feedback);
-    const open = await findMeetingSlots({ people, forReplyId: reply_id }).catch(e => ({ day: null, unreadable: [], error: e.message }));
+    // Vincent alone: his GHL calendar (reply agent v2). Anyone else too: Google free/busy across them.
+    const open = await (people.length === 1
+      ? replyAgent.findReplySlots({ forReplyId: reply_id })
+      : findMeetingSlots({ people, forReplyId: reply_id })).catch(e => ({ day: null, unreadable: [], error: e.message }));
     const cap = p => p.charAt(0).toUpperCase() + p.slice(1);
+    const isLinkedIn = d.source === 'heyreach' || d.source === 'ulinc';
+    const thread = isLinkedIn
+      ? replyAgent.linkedinThread(await fetchConversation({ conversationId: d.heyreach_conversation_id, name: d.full_name, accountId: d.heyreach_account_id }))
+      : await replyAgent.emailThread(d.email);
     const missing = (open.unreadable || []).map(u => cap(u.person));
     let calendarNote = '';
     if (missing.length) {
@@ -388,8 +396,9 @@ router.post('/redraft', express.json(), async (req, res) => {
     }
 
     const cls = await classifyReply({
-      channel: d.source === 'heyreach' || d.source === 'ulinc' ? 'linkedin' : 'email',
+      channel: isLinkedIn ? 'linkedin' : 'email',
       email: d.email || null,
+      thread,
       company: d.company_name || '',
       headline: d.headline || '',
       replyText: d.reply_text || '',
@@ -754,8 +763,12 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
         // Thread and open times first, so the draft knows the lane (referral
         // partner or not) and offers real times from Vincent's calendar.
         const convo = await fetchConversation({ conversationId: replyDoc.heyreach_conversation_id, name: fullName, accountId });
-        const lane = convo ? threadFacts({ messages: convo.messages || [], accountId }).lane : '';
-        const open = await findMeetingSlots({ forReplyId: ref.id }).catch(e => { console.warn('[heyreach webhook] slots:', e.message); return null; });
+        const facts = convo ? threadFacts({ messages: convo.messages || [], accountId }) : null;
+        const lane = facts ? facts.lane : '';
+        // Reply agent v2: the whole thread goes to the drafter, and times come
+        // from Vincent's GHL calendar (Google free/busy if GHL can't answer).
+        const thread = replyAgent.linkedinThread(convo);
+        const open = await replyAgent.findReplySlots({ forReplyId: ref.id }).catch(e => { console.warn('[heyreach webhook] slots:', e.message); return null; });
         const draftSlots = toDraftSlots(open);
         const cls = await classifyReply({
           channel: 'linkedin',
@@ -766,6 +779,7 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
           slots: draftSlots,
           lane,
           campaignName,
+          thread,
         });
         const update = {
           classification: cls.classification || 'other',
@@ -810,7 +824,8 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
         // step, so nobody spends attention on a conversation that is over.
         // Rejecting PAID placement is exempt — that is the earned-not-paid
         // misread and it stays for a human.
-        if ((update.classification === 'not_interested' || update.tag === 'Not Interested') && !paidMisread(replyText)) {
+        // A door-open no (soft_no) is exempt too: it gets Vincent's close line.
+        if ((update.classification === 'not_interested' || (update.tag === 'Not Interested' && update.classification !== 'soft_no')) && !paidMisread(replyText)) {
           update.handled = true;
           update.handled_reason = 'closed_hard_no_or_no_budget';
           update.tag = 'Not Interested';
@@ -824,6 +839,10 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
         if (autoReplyConfig().mode !== 'off') {
           shadow = await evaluateReply({ ref, reply: { ...replyDoc, ...update }, conversation: convo });
         }
+        // Reply agent v2. Shadow (default) only logs what it would do. Live
+        // sends the standard answers itself; then there is no card.
+        const agent = await replyAgent.run({ ref, reply: { ...replyDoc, ...update, id: ref.id }, channel: 'linkedin', cls, thread, facts, slots: open });
+        if (agent.handled) return;
         // The reply and its draft go to Vincent's phone (Work Bot) with
         // Send / Edit / Skip. Only his tap sends. Off unless REPLY_PHONE=on.
         await offerReply({ ref, reply: { ...replyDoc, ...update }, shadow });

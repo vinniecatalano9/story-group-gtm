@@ -13,3 +13,6 @@ frontend-dist/
 .claude/worktrees/
 docs/COTERIE_CRM.md
 .DS_Store
+
+# Real prospect replies (reply agent examples). Public repo: never commit. Copied to the VPS by hand.
+backend/data/golden_examples.json

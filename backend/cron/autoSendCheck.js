@@ -109,16 +109,36 @@ async function run({ dryRun = false } = {}) {
     console.warn('[autoSendCheck] reply_approvals:', e.message);
   }
 
-  const summary = { sent: sent.length, issues };
+  // 5. Reply agent v2: everything it did (live) or would have done (shadow)
+  // in the last 24 hours, as a list, plus anything that errored.
+  const agentLines = [];
+  let agentMode = null;
+  try {
+    const snap = await db.collection('reply_agent_log').where('created_at', '>=', since).get();
+    const rows = snap.docs.map(d => d.data()).sort((a, b) => toDate(a.created_at) - toDate(b.created_at));
+    const acted = rows.filter(r => ['SEND', 'BOOK', 'ASK_EMAIL', 'SNOOZE', 'CLOSE'].includes(r.action));
+    agentMode = rows.length ? rows[rows.length - 1].mode : null;
+    const verb = { SEND: 'sent', BOOK: 'booked', ASK_EMAIL: 'asked for email', SNOOZE: 'snoozed', CLOSE: 'closed, no reply' };
+    for (const r of acted.slice(0, 15)) {
+      const what = r.action === 'BOOK' ? `${verb.BOOK} ${r.start ? new Date(r.start).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : ''}` : verb[r.action];
+      agentLines.push(`${r.mode === 'live' ? '' : '(would have) '}${esc(r.full_name || '?')} [${r.channel}]: ${what}${r.text ? `: "${esc(String(r.text).slice(0, 100))}"` : ''}`);
+    }
+    if (acted.length > 15) agentLines.push(`...and ${acted.length - 15} more`);
+    for (const r of rows.filter(x => x.error)) issues.push(`Reply agent error on ${esc(r.full_name || r.reply_id)}: ${esc(r.error)}`);
+    if (rows.length) agentLines.unshift(`${rows.length} repl${rows.length === 1 ? 'y' : 'ies'} seen, ${acted.length} handled on ${agentMode === 'live' ? 'its own' : 'paper (shadow, nothing sent)'}, ${rows.length - acted.length} sent to you.`);
+  } catch (e) {
+    console.warn('[autoSendCheck] reply_agent_log:', e.message);
+  }
+
+  const summary = { sent: sent.length, issues, reply_agent: agentLines.length };
   await db.collection('autosend_checks').add({ at: new Date(), sent: sent.length, issues, dry_run: !!dryRun }).catch(() => {});
-  if (!issues.length) { console.log(`[autoSendCheck] all OK (${sent.length} sent in 24h)`); return summary; }
+  if (!issues.length && !agentLines.length) { console.log(`[autoSendCheck] all OK (${sent.length} sent in 24h)`); return summary; }
 
   const text = [
-    `🔎 <b>Auto-send check: ${issues.length} thing${issues.length === 1 ? '' : 's'} to look at</b>`,
+    issues.length ? `🔎 <b>Auto-send check: ${issues.length} thing${issues.length === 1 ? '' : 's'} to look at</b>` : '🔎 <b>Auto-send check: all OK</b>',
     `${sent.length} follow-up${sent.length === 1 ? '' : 's'} went out in the last 24h.`,
-    '',
-    ...issues.slice(0, 25).map(i => `• ${i}`),
-    ...(issues.length > 25 ? [`...and ${issues.length - 25} more`] : []),
+    ...(issues.length ? ['', ...issues.slice(0, 25).map(i => `• ${i}`), ...(issues.length > 25 ? [`...and ${issues.length - 25} more`] : [])] : []),
+    ...(agentLines.length ? ['', `🤖 <b>Reply agent${agentMode === 'live' ? '' : ' (shadow)'}, last 24h</b>`, ...agentLines.map(l => `• ${l}`)] : []),
   ].join('\n');
   if (dryRun) return { ...summary, text };
   const { tg } = require('../services/replyApprovals');
