@@ -83,6 +83,8 @@ function wrongPersonLine(company) {
 const DOOR_OPEN = /keep (me|us|you) in mind|some ?day|down the (road|line)|stay in touch|in the future|future reference|another time|reach (back )?out (again|later)|circle back|not (right )?now|at this time|for now|yet\b|maybe later/i;
 // They pointed us at someone by name or email: Vincent takes it from there.
 const NAMES_CONTACT = /@|reach out to|contact (him|her|them|our)|talk to|speak (with|to)|connect with|cc'?d|copied/i;
+// Moving a meeting that already exists is Vincent's.
+const RESCHEDULE = /\bre-?schedul|schedule (has )?changed|move (our|the) (call|meeting)|push (our|the) (call|meeting)|instead\b|cancel/i;
 const DOWS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 /** "March 2027" (or "March") -> the 1st of that month at noon UTC, always in the future. Default 3 months out. */
@@ -181,7 +183,11 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
   let action = 'SEND';
   let msg = '';
   switch (kind) {
-    case 'times':
+    case 'times': {
+      // They named when they're free ("next week Monday or Tuesday"): the offered day has to be one of theirs.
+      const theirDays = DOWS.filter(d => new RegExp(`\\b${d}`, 'i').test(text));
+      const vague = /\b(next|this) week|later (this|next)|after the|week of\b/i.test(text);
+      gate('fits_their_days', (!theirDays.length || (slots && slots.day && theirDays.includes(String(slots.day).split(',')[0].toLowerCase()))) && !vague, theirDays.length || vague ? `they named ${theirDays.join('/') || 'a week'}` : 'ok');
       gate('real_times', !!(slots && slots.day), slots && slots.day ? `${slots.day} ${slots.time1}/${slots.time2}` : 'no open GHL times');
       if (channel === 'linkedin') {
         msg = slots && slots.day ? `Great. Are you free ${slots.day} at ${slots.time1} or ${slots.time2} EST?` : '';
@@ -190,10 +196,12 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
         gate('draft_has_times', !!(slots && slots.day && draft.includes(slots.day) && draft.includes(slots.time1) && draft.includes(slots.time2)), 'email draft must carry both real times');
       }
       break;
+    }
     case 'book': {
       action = 'BOOK';
       const start = parseET(cls && cls.picked_time_et);
       gate('picked_time', !!start, `picked ${cls && cls.picked_time_et}`);
+      gate('not_reschedule', !RESCHEDULE.test(text), 'moving an existing meeting');
       // The picked day must be named somewhere we can see: their message or our offer in the thread.
       // "I'm free at 2" with no day on the table is a guess.
       if (start) {

@@ -25,6 +25,14 @@ t('a yes to the clip sends the clip and real times', () => {
   assert.equal(d.action, 'SEND', d.failed.join());
   assert(d.text.includes('wistia') && d.text.includes('Thursday, December 3'));
 });
+t('they named other days: tap', () => {
+  assert(p.decide({ ...base, cls: cls('interested'), reply: reply("I'm free next week Monday or Tuesday") }).failed.includes('fits_their_days'));
+  assert.equal(p.decide({ ...base, cls: cls('interested'), reply: reply('Sure, Thursday is good') }).action, 'SEND');
+});
+t('moving an existing meeting goes to Vincent', () => {
+  const d = p.decide({ ...base, thread: [{ from: 'us', text: 'See you Thursday, December 3' }], cls: cls('picked_time', { picked_time_et: '2026-12-03T14:00' }), reply: reply('My schedule changed, could we do Thursday at 1 CST instead? dana@acme.com') });
+  assert(d.failed.includes('not_reschedule'));
+});
 t('no open times means a tap', () => {
   const d = p.decide({ ...base, slots: null, cls: cls('interested'), reply: reply('Sure') });
   assert.equal(d.action, 'TAP');
