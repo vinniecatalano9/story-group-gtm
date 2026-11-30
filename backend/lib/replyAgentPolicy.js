@@ -173,7 +173,8 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
   gate('lane', lane !== 'referral' || REFERRAL_LANE_OK.has(type), `lane ${lane || 'client'}`);
   // On LinkedIn the thread must show their message last; otherwise it is stale
   // or someone already answered in HeyReach.
-  gate('thread_read', channel !== 'linkedin' || (!!facts && facts.lastFromThem), facts ? `last from them ${facts.lastFromThem}` : 'thread not read');
+  // Email: Instantly's thread lookup is rate limited (20 a minute); unread means a tap, never a blind send.
+  gate('thread_read', channel === 'linkedin' ? (!!facts && facts.lastFromThem) : Array.isArray(thread), channel === 'linkedin' ? (facts ? `last from them ${facts.lastFromThem}` : 'thread not read') : (Array.isArray(thread) ? 'ok' : 'email thread not read'));
   gate('not_repeat', !(cls && cls.answered_before) || ['picked_time', 'not_interested', 'soft_no', 'timing_objection'].includes(type), 'we already answered this in the thread');
   gate('daily_cap', (counts.today || 0) < cfg.dailyCap, `${counts.today || 0} today, cap ${cfg.dailyCap}`);
   gate('per_lead_cap', (counts.toLead || 0) < cfg.perLeadCap, `${counts.toLead || 0} to this lead in 7 days, cap ${cfg.perLeadCap}`);

@@ -33,6 +33,9 @@ t('moving an existing meeting goes to Vincent', () => {
   const d = p.decide({ ...base, thread: [{ from: 'us', text: 'See you Thursday, December 3' }], cls: cls('picked_time', { picked_time_et: '2026-12-03T14:00' }), reply: reply('My schedule changed, could we do Thursday at 1 CST instead? dana@acme.com') });
   assert(d.failed.includes('not_reschedule'));
 });
+t('email with an unreadable thread is a tap', () => {
+  assert(p.decide({ ...base, channel: 'email', facts: null, thread: null, cls: cls('interested', { draft_response: 'Are you free Thursday, December 3 at 11 AM or 3 PM EST?' }), reply: reply('Sure', { email: 'd@a.com' }) }).failed.includes('thread_read'));
+});
 t('no open times means a tap', () => {
   const d = p.decide({ ...base, slots: null, cls: cls('interested'), reply: reply('Sure') });
   assert.equal(d.action, 'TAP');
@@ -52,7 +55,7 @@ t('picked time with email books and confirms with day, date and time', () => {
   assert.equal(d.start, '2026-12-03T16:00:00.000Z');
 });
 t('email channel uses the lead email for the invite', () => {
-  const d = p.decide({ ...base, channel: 'email', facts: null, cls: cls('picked_time', { picked_time_et: '2026-12-03T15:00' }), reply: reply('Thursday at 3 works', { email: 'dana@acme.com' }) });
+  const d = p.decide({ ...base, channel: 'email', facts: null, thread: [], cls: cls('picked_time', { picked_time_et: '2026-12-03T15:00' }), reply: reply('Thursday at 3 works', { email: 'dana@acme.com' }) });
   assert.equal(d.action, 'BOOK', d.failed.join());
   assert.equal(d.email, 'dana@acme.com');
 });
