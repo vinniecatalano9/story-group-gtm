@@ -342,16 +342,21 @@ async function setOutcome(email, outcome, { meeting_at, source = '', note = '' }
 
 // ── Steps ────────────────────────────────────────────────────────────────────
 
-/** The next step and when it's due, or null when the track is finished. */
+/**
+ * The next step and when it's due, or null when the track is finished.
+ * { step, held: true } (no due) means only held emails are left: the track
+ * waits for Vincent's "Send anyway" instead of finishing with nothing sent.
+ */
 function nextStep(lead) {
   if (!lead.running || !lead.track) return null;
   const steps = copy.TRACKS[lead.track];
   const done = lead.steps_done || {};
   const tz = lead.tz || 'America/New_York';
+  let heldStep = null;
   for (const step of steps) {
     if (done[step.id]) continue;
     if (step.channel === 'sms' && !canText(lead)) return { step, skip: lead.sms_failed ? 'texts failed' : require('./leadForm').textBlock(lead) || 'email only' };
-    if (step.channel === 'email' && emailHeld(lead)) continue; // held, not skipped: goes once Vincent says send
+    if (step.channel === 'email' && emailHeld(lead)) { heldStep = heldStep || step; continue; } // held, not skipped: goes once Vincent says send
     if (step.channel === 'email' && !canEmail(lead)) return { step, skip: lead.email_bounced ? 'email bounced' : lead.email_bad ? 'email invalid' : 'no email' };
     // Text intro replaces Text 1 when there's no email to refer back to.
     if (step.onlyWithoutEmail && canEmail(lead)) return { step, skip: 'has email' };
@@ -394,7 +399,7 @@ function nextStep(lead) {
     due = intoWindow(z.instant(tz, day.y, day.m, day.d, hm.h, hm.min), tz);
     return { step, due };
   }
-  return null;
+  return heldStep ? { step: heldStep, held: true } : null;
 }
 
 /** Recompute next step / due / sheet labels; finish the track when nothing's left. */
@@ -412,6 +417,12 @@ async function refreshNext(email) {
         await saveLead(email, { running: false, state: lead.track === 'intro' ? 'done' : lead.state, next_step: null, next_due_at: null, next_touch_label: '', sheet_dirty: true });
         if (lead.track === 'intro') await addTimeline(email, timelineEntry('note', { text: 'Cadence finished' }));
       }
+      return getLead(email);
+    }
+    if (n.held) {
+      const label = `${n.step.label}: email held, waiting on your OK`;
+      if (lead.next_step === n.step.id && lead.next_touch_label === label && !lead.next_due_at) return lead;
+      await saveLead(email, { next_step: n.step.id, next_due_at: null, next_touch_label: label, sheet_dirty: true });
       return getLead(email);
     }
     const label = `${shortDate(n.due, lead.tz)} ${n.step.label}`;
@@ -1485,7 +1496,7 @@ async function queueDue(email, out = { queued: [], sent: [], blocked: [] }) {
   if (!lead || !lead.running || lead.pending_approval) return out;
   const fresh = await refreshNext(lead.email);
   const n = nextStep(fresh);
-  if (!n || n.skip || n.due > new Date()) return out;
+  if (!n || n.skip || n.held || n.due > new Date()) return out;
   if (!n.ignoreWindow && !inWindow(new Date(), fresh.tz)) return out;
   if (n.step.channel === 'sms') {
     const meta = (await metaDoc('state').get()).data() || {};
@@ -1602,7 +1613,7 @@ async function dryRun(email, { at, track = 'intro' } = {}) {
   let first = null;
   for (let guard = 0; guard < 12; guard++) {
     const n = nextStep(sim);
-    if (!n) break;
+    if (!n || n.held) break;
     if (n.skip) { steps.push({ step: n.step.id, label: n.step.label, skipped: n.skip }); sim.steps_done[n.step.id] = { status: 'skipped', at: null }; continue; }
     const due = n.step.id === 'email1' ? sendAt : n.due;
     const msg = await buildMessage(sim, n.step, { sendAt: due, dryRun: true });
