@@ -6,6 +6,7 @@
 // once for signs the call happened:
 //   - Fireflies: a recording of that meeting 10+ minutes long, or one with a second speaker
 //   - RingCentral: a connected call with the lead's number, 90+ seconds, from 30 min before the start until now
+//     (a shorter connected call means ask Vincent on Telegram, never mark a no-show)
 // If something is still going on (Fireflies is live in a meeting, a RingCentral call is in progress, a short
 // recording is still processing), it waits for the next tick (up to 150 minutes after the start).
 // No sign of a call → the GHL appointment is set to "noshow". That fires GHL's own published workflow
@@ -71,12 +72,15 @@ async function firefliesSignal(event, prospectEmails, recent, active) {
   return null;
 }
 
-/** RingCentral evidence: 'show' | 'wait' | null. Throws when RingCentral can't be read. */
+/** RingCentral evidence: 'show' | 'wait' | 'short' (connected but under 90s) | null. Throws when RingCentral can't be read. */
 async function phoneSignal(phone, event) {
   if (!phone || !rc.isConfigured()) return null;
   const since = new Date(new Date(event.start).getTime() - 30 * 60e3).toISOString();
   const log = await rc.api('/restapi/v1.0/account/~/extension/~/call-log', { phoneNumber: phone.replace('+', ''), dateFrom: since, perPage: '20' });
   if ((log.records || []).some(r => (r.duration || 0) >= PHONE_MIN_SECONDS)) return 'show';
+  // A connected call too short to count (a quick "call me back", or a voicemail) can't be judged: ask, don't email.
+  // Percy Adams 12/1: real 49s call, empty Meet, would have been marked a no-show.
+  if ((log.records || []).some(r => (r.duration || 0) > 0 && /connected|accepted/i.test(r.result || ''))) return 'short';
   const live = await rc.api('/restapi/v1.0/account/~/extension/~/active-calls', { perPage: '20' }).catch(() => ({ records: [] }));
   if ((live.records || []).some(r => [r.from && r.from.phoneNumber, r.to && r.to.phoneNumber].includes(phone))) return 'wait';
   return null;
@@ -140,6 +144,7 @@ async function checkOne(event, ctx, { dryRun }) {
   // Never call it a no-show without reading RingCentral: wait, and after the give-up time ask Vincent instead.
   if (ph === 'error') return ageMin < GIVE_UP_MIN ? { ...base, verdict: 'wait' } : { ...base, verdict: 'unsure', action: "No Meet recording with them and I couldn't read RingCentral, so nothing was marked or sent. Check if you called them" };
   if ((ff === 'wait' || ph === 'wait' || ctx.active === null && ageMin < 60) && ageMin < GIVE_UP_MIN) return { ...base, verdict: 'wait' };
+  if (ph === 'short') return { ...base, verdict: 'unsure', action: 'There was a short connected RingCentral call with them (under 90s, could be a real chat or a voicemail). Nothing was marked or sent' };
   // Safeguard (Vincent, 12/1): a Meet booking Fireflies never joined or recorded can't be judged (they may be
   // talking on that Meet right now), so ask instead of emailing them. Real Meet no-shows leave a short recording.
   // Phone bookings (no Meet link) are decided by RingCentral alone.
