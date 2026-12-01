@@ -765,6 +765,14 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
         const convo = await fetchConversation({ conversationId: replyDoc.heyreach_conversation_id, name: fullName, accountId });
         const facts = convo ? threadFacts({ messages: convo.messages || [], accountId }) : null;
         const lane = facts ? facts.lane : '';
+        // Sales only (Vincent, 2026-12-01): a thread THEY started, outside any of
+        // our campaigns, is someone's own pitch, meeting ask or personal note.
+        // Closed with no draft and no card; left unread in HeyReach.
+        if (lane === 'inbound' && !campaignName) {
+          await ref.update({ handled: true, handled_reason: 'not_our_outreach', handled_at: new Date(), classification: 'other' });
+          console.log(`[heyreach webhook] ${fullName || ref.id} started the thread outside our campaigns: closed, no card`);
+          return;
+        }
         // Reply agent v2: the whole thread goes to the drafter, and times come
         // from Vincent's GHL calendar (Google free/busy if GHL can't answer).
         const thread = replyAgent.linkedinThread(convo);
