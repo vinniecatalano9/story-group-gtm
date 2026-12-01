@@ -84,7 +84,7 @@ async function findReplySlots({ forReplyId = null } = {}) {
 /** findReplySlots() -> the {amSlot, pmSlot, day, time1, time2} shape the drafter reads. */
 function toDraftSlots(open) {
   if (!open || !open.day) return null;
-  return { amSlot: `${open.day} at ${open.time1} EST`, pmSlot: `${open.day} at ${open.time2} EST`, day: open.day, time1: open.time1, time2: open.time2 };
+  return { amSlot: `${open.day} at ${open.time1} EST`, pmSlot: `${open.day} at ${open.time2} EST`, day: open.day, time1: open.time1, time2: open.time2, starts: open.starts || [] };
 }
 
 // ── Counts and lists ────────────────────────────────────────────────────────
@@ -216,6 +216,8 @@ async function run({ ref, reply, channel, cls, thread = null, facts = null, slot
     const key = leadKey(channel, reply);
     const [c, blocked] = await Promise.all([counts(db, key, cfg.mode), blocklisted(db, channel, reply)]);
     d = policy.decide({ cls, channel, reply, thread, facts, slots, counts: c, blocklisted: blocked, cfg });
+    // Their local time after our EST times when we know where they are (Vincent, 12/1).
+    if (d && d.text) d.text = require('../lib/localTime').addLocalTimes(d.text, slots, require('../lib/localTime').locationOf(reply));
     // Shadow checks the picked time too (read only), so the log shows whether it would have booked.
     if (d.action === 'BOOK' && cfg.mode === 'shadow') {
       const free = await require('./ghlCalendar').isFree(d.start, { forReplyId: ref.id }).catch(() => false);

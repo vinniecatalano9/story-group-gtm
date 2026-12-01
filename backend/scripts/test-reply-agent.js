@@ -218,6 +218,20 @@ t('sign-off follows the sending inbox', () => {
   assert.equal(applySignoff('Hi there?\n\nMcKenna', 'Lydia'), 'Hi there?\n\nLydia');
 });
 
+t('their local time after EST only when we know where they are', () => {
+  const { addLocalTimes, locationOf } = require('../lib/localTime');
+  const slots = { day: 'Wednesday, December 2', time1: '12 PM', time2: '4 PM', starts: ['2026-12-02T17:00:00.000Z', '2026-12-02T21:00:00.000Z'] };
+  const msg = 'Does Wednesday, December 2 at 12 PM or 4 PM EST work?';
+  assert.equal(addLocalTimes(msg, slots, 'Carlsbad, California, United States'), 'Does Wednesday, December 2 at 12 PM or 4 PM EST (9 AM or 1 PM PST) work?');
+  assert.equal(addLocalTimes(msg, slots, 'TX'), 'Does Wednesday, December 2 at 12 PM or 4 PM EST (11 AM or 3 PM CST) work?');
+  for (const loc of ['MA', 'New York City Metropolitan Area', 'United States', 'N/A', '', 'Toronto, Ontario, Canada']) assert.equal(addLocalTimes(msg, slots, loc), msg);
+  assert.equal(addLocalTimes(addLocalTimes(msg, slots, 'CA'), slots, 'CA'), addLocalTimes(msg, slots, 'CA'));
+  assert.equal(addLocalTimes(msg, null, 'CA'), msg);
+  assert.equal(locationOf({ raw_payload: { lead: { location: 'Seattle, Washington' } } }), 'Seattle, Washington');
+  assert.equal(locationOf({}, { state: 'N/A' }), '');
+  assert.equal(locationOf({}, { state: 'NV' }), 'NV');
+});
+
 // Golden examples retrieval (needs data/golden_examples.json; skipped when absent)
 const ge = require('../lib/goldenExamples');
 const ex = ge.nearest({ text: 'How much does this cost?', channel: 'linkedin' });

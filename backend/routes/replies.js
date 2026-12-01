@@ -53,6 +53,8 @@ router.post('/', async (req, res) => {
     }
     const slots = replyAgent.toDraftSlots(open);
     const thread = await replyAgent.emailThread(email);
+    // Their state from the Instantly lead, for local times after EST (Vincent, 12/1).
+    const leadLocation = require('../lib/localTime').locationOf({}, await require('../services/instantly').getLeadPayload(email).catch(() => null));
 
     // Classify + draft with Claude using the unified Reply & Follow-Up Playbook
     const classification = await classifyReply({
@@ -65,6 +67,7 @@ router.post('/', async (req, res) => {
       eaccount: eaccount || '',
       campaignName: raw.campaign_name || '',
       thread,
+      location: leadLocation,
     });
 
     // Store reply (include Instantly email UUID + sending account for reply-back)
@@ -81,6 +84,7 @@ router.post('/', async (req, res) => {
       company_name: company_name || raw.companyName || lead?.company_name || '',
       campaign_name: raw.campaign_name || '',
       unibox_url: raw.unibox_url || '',
+      lead_location: leadLocation || '',
       message_date: raw.timestamp || new Date().toISOString(),
       source: 'instantly',
       ...classification,

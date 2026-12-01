@@ -407,6 +407,14 @@ async function listLeadEmails(leadEmail, limit = 50) {
   return res?.items || [];
 }
 
+// Read only. The lead's uploaded fields (city, state, industry...) from Instantly, or null.
+async function getLeadPayload(email) {
+  if (!email) return null;
+  const res = await apiCall('POST', '/leads/list', { search: email, limit: 1 }, 1);
+  const lead = (res?.items || []).find(l => String(l.email || '').toLowerCase() === String(email).toLowerCase());
+  return lead ? (lead.payload || {}) : null;
+}
+
 // Read only. Every subsequence on one campaign. Throws on failure (unlike
 // getSubsequences), so "the lookup failed" is never mistaken for "it has none".
 async function listSubsequences(campaignId) {
@@ -439,7 +447,7 @@ async function setLeadInterestStatus(leadEmail, interestValue, campaignId) {
 }
 
 module.exports = {
-  listLeadEmails, listSubsequences, moveLeadToSubsequence, setLeadInterestStatus, resumeSubsequence,
+  getLeadPayload, listLeadEmails, listSubsequences, moveLeadToSubsequence, setLeadInterestStatus, resumeSubsequence,
   findLeadInCampaign, findOrCreateLeadList, moveLeadToList,
   addLeadsToCampaign, coldEmailGate, removeLeads, getESGFlaggedLeads,
   getCampaigns, getCampaignLeads, getCampaignAnalytics,

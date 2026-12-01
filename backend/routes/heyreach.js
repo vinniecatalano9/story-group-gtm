@@ -408,6 +408,7 @@ router.post('/redraft', express.json(), async (req, res) => {
       campaignName: d.campaign_name || d.heyreach_campaign_name || '',
       feedback: String(feedback).trim(),
       previousDraft: d.draft_response || '',
+      location: require('../lib/localTime').locationOf(d),
     });
 
     if (cls.failed) return res.status(502).json({ error: 'Draft service unavailable, nothing was changed' });
@@ -788,6 +789,7 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
           lane,
           campaignName,
           thread,
+          location: require('../lib/localTime').locationOf(replyDoc),
         });
         const update = {
           classification: cls.classification || 'other',

@@ -552,7 +552,8 @@ function lastFromUs(thread) {
  * @param useExamples   inject the 4 closest real past replies (default on; REPLY_EXAMPLES=off disables).
  * @param excludeThread golden-example thread id to leave out (the offline test passes its own).
  */
-async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '', thread = null, useExamples = undefined, excludeThread = null, eaccount = '' }) {
+async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '', thread = null, useExamples = undefined, excludeThread = null, eaccount = '', location = '' }) {
+  const local = r => { if (r && r.draft_response) r.draft_response = require('../lib/localTime').addLocalTimes(r.draft_response, slots, location); return r; };
   // Weekday plus the full date in Eastern, so drafts can pin "Thursday, October 22".
   const todayDow = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const offer = offerFor(campaignName) || (CLIP_OFFER.test(lastFromUs(thread)) ? 'video' : '');
@@ -591,13 +592,13 @@ async function classifyReply({ channel, email, company, replyText, firstName, sl
     }
     // Belt and braces: the prompt bans dashes, this makes it true.
     if (result && result.draft_response) result.draft_response = stripDashes(result.draft_response);
-    if (offer === 'video' && !feedback) return enforceVideoYes(result, { channel, replyText, firstName, company, slots });
-    return result;
+    if (offer === 'video' && !feedback) return local(enforceVideoYes(result, { channel, replyText, firstName, company, slots }));
+    return local(result);
   } catch (e) {
     console.error('[replyClassifier] Failed:', e.message);
     // A video-thread yes still gets its deterministic draft when the model is down.
     if (offer === 'video' && !feedback && isBareYes(replyText)) {
-      return enforceVideoYes({}, { channel, replyText, firstName, company, slots });
+      return local(enforceVideoYes({}, { channel, replyText, firstName, company, slots }));
     }
     return {
       // Callers must be able to tell a real classification from a fallback.
