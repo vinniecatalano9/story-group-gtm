@@ -141,9 +141,9 @@ async function blocklisted(db, channel, reply) {
 // ── Doing it (live only) ────────────────────────────────────────────────────
 
 function withSignoff(text, reply) {
-  if (/\n\s*(Vincent|McKenna|Aaron)\s*$/.test(text)) return text;
+  const { signerFor, applySignoff } = require('../lib/signer');
   const video = /video outbound/i.test(reply.campaign_name || '');
-  return `${text}\n\n${video ? 'McKenna' : 'Vincent'}`;
+  return applySignoff(text, signerFor(reply.eaccount, video ? 'video' : ''));
 }
 
 async function send(channel, ref, reply, text) {
@@ -269,4 +269,4 @@ async function run({ ref, reply, channel, cls, thread = null, facts = null, slot
   return { handled, decision: d, error };
 }
 
-module.exports = { run, linkedinThread, emailThread, stripQuoted, findReplySlots, toDraftSlots, leadKey };
+module.exports = { withSignoff, run, linkedinThread, emailThread, stripQuoted, findReplySlots, toDraftSlots, leadKey };

@@ -73,6 +73,13 @@ const PRICE_LINES = name => [
   `Fair question${name ? ` ${name}` : ''}, we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly.`,
   "The first call is where we figure out where you'd fit and what it'd run. Free for 15 minutes this week?",
 ];
+// Video price (Vincent, 2026-12-01): one number, then two real times. Never ad spend,
+// retainers or the real standalone cost; the only job is the call.
+const VIDEO_PRICE_LINES = (name, slots) => [
+  `Fair question${name ? ` ${name}` : ''}, video starts at $10,000 and we shape it around what you need.`,
+  `The call is where we figure out what fits. ${slots && slots.day ? `Free ${slots.day} at ${slots.time1} or ${slots.time2} EST?` : 'Free for 15 minutes this week?'}`,
+];
+const isVideoThread = (cls, reply) => (cls && cls.offer === 'video') || /video outbound/i.test((reply && reply.campaign_name) || '');
 function wrongPersonLine(company) {
   let co = String(company || '').trim();
   try { co = require('./normalize').cleanCompanyName(co) || co; } catch (e) { /* keep raw */ }
@@ -249,7 +256,10 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
       action = 'CLOSE';
       break;
     case 'price':
-      msg = channel === 'linkedin' ? PRICE_LINES(name).join('\n\n') : PRICE_LINES(name).join(' ');
+      {
+        const lines = isVideoThread(cls, reply) ? VIDEO_PRICE_LINES(name, slots) : PRICE_LINES(name);
+        msg = channel === 'linkedin' ? lines.join('\n\n') : lines.join(' ');
+      }
       break;
     case 'repeat':
       msg = draft;

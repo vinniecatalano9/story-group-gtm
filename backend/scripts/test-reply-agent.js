@@ -198,6 +198,26 @@ t('LinkedIn thread maps senders', () => {
   assert.deepEqual(th.map(x => x.from), ['us', 'them']);
 });
 
+// Video price and sign-off (Vincent, 2026-12-01)
+t('video price ask gets the video line with two real times', () => {
+  const d = p.decide({ ...base, channel: 'email', thread: [{ from: 'us', text: 'Want the clip?' }, { from: 'them', text: 'what do you charge?' }], cls: cls('cost_question', { offer: 'video' }), reply: reply('what do you charge for that?', { email: 'd@a.com' }) });
+  assert.equal(d.action, 'SEND', d.failed.join());
+  assert(d.text.includes('video starts at $10,000') && d.text.includes('Thursday, December 3 at 11 AM or 3 PM EST?') && !d.text.includes('monthly'));
+});
+t('PR price ask still gets the PR line', () => {
+  const d = p.decide({ ...base, cls: cls('cost_question'), reply: reply('Cost?') });
+  assert(d.text.includes('we start at $10,000') && !d.text.includes('video'));
+});
+const { signerFor, applySignoff } = require('../lib/signer');
+t('sign-off follows the sending inbox', () => {
+  assert.equal(signerFor('aaron@storygroup.io'), 'Aaron');
+  assert.equal(signerFor('lydia@storygroupbookings.com', 'video'), 'Lydia');
+  assert.equal(signerFor('mckennamoonan@executivecommslab.com'), 'McKenna');
+  assert.equal(signerFor('vincentcatalano@storygroupsignals.com', 'video'), 'Vincent');
+  assert.equal(signerFor('', 'video'), 'McKenna');
+  assert.equal(applySignoff('Hi there?\n\nMcKenna', 'Lydia'), 'Hi there?\n\nLydia');
+});
+
 // Golden examples retrieval (needs data/golden_examples.json; skipped when absent)
 const ge = require('../lib/goldenExamples');
 const ex = ge.nearest({ text: 'How much does this cost?', channel: 'linkedin' });

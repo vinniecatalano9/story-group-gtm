@@ -62,6 +62,7 @@ router.post('/', async (req, res) => {
       replyText: reply_text,
       firstName: first_name || lead?.first_name,
       slots,
+      eaccount: eaccount || '',
       campaignName: raw.campaign_name || '',
       thread,
     });

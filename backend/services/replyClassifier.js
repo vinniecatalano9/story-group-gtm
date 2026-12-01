@@ -163,7 +163,7 @@ Read the thread before you classify. A short reply ("Sure", "Yes", "Sounds good"
 `;
 }
 
-function buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock }) {
+function buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock, signer }) {
   const isLinkedIn = channel === 'linkedin';
 
   const channelGuidance = isLinkedIn
@@ -229,6 +229,14 @@ LinkedIn (2 messages):
 Message 1: Here you go ${name}, the 30 second clip from a recent shoot:
 ${videoUrl}
 Message 2: Would like to walk you through how video could bring in new business for ${company || 'you'}. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?
+
+--- VIDEO COST_QUESTION (they ask what video costs; overrides the PR COST_QUESTION line) ---
+Vincent's line, 2026-12-01. One number only: video starts at $10,000. Never mention ad spend, retainers, other packages or any higher number. The only job is the call.
+Email:
+"Fair question ${name}, video starts at $10,000 and we shape it around what you need. The call is where we figure out what fits. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?"
+LinkedIn (2 messages):
+Message 1: Fair question ${name}, video starts at $10,000 and we shape it around what you need.
+Message 2: The call is where we figure out what fits. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?
 ` : '';
 
   return `You are a sales reply drafter for Story Group, a PR/media services company that places founders and CEOs on top-tier outlets and podcasts.
@@ -483,7 +491,7 @@ draft_response='', suggested_action='Wait until return / clean from list.'
 - Do NOT hardcode CNN or left-leaning outlets. Many founders are conservative-leaning and "you lost me at CNN" is real churn. Say "reporters and producers who cover your space."
 - ZERO dashes of any kind in draft_response. No em-dashes, no en-dashes, no hyphens, not even inside words or number ranges. Write "pay for performance" not "pay-for-performance", "$10K to $20K" not "$10-20K", "back to back" not "back-to-back". A dash is the single clearest tell that a message was machine-written, and sounding human is the whole point. (Dashes in THESE INSTRUCTIONS are fine, they are not the message.)
 - Never send a deck. Answer ONE question (the strongest hook) and redirect the rest to the call. Never offer pay-for-performance.${offer === 'video' ? ' (The video clip link in SEND_VIDEO is not a deck: send it.)' : ''}
-- Sign off "${offer === 'video' ? 'McKenna' : 'Vincent'}" on email only. LinkedIn does not sign.${offer === 'video' ? ' (Video outreach emails come from McKenna\'s inboxes.)' : ''}
+- Sign off "${signer || (offer === 'video' ? 'McKenna' : 'Vincent')}" on email only (the name on the inbox this reply goes out from). LinkedIn does not sign.
 
 === STEP 3 — TAG AND SUB-SEQUENCE ===
 Tagging is the reporting, and a positive reply with no sub-sequence is a lead we paid for and then lost.
@@ -538,7 +546,7 @@ function lastFromUs(thread) {
  * @param useExamples   inject the 4 closest real past replies (default on; REPLY_EXAMPLES=off disables).
  * @param excludeThread golden-example thread id to leave out (the offline test passes its own).
  */
-async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '', thread = null, useExamples = undefined, excludeThread = null }) {
+async function classifyReply({ channel, email, company, replyText, firstName, slots, headline, feedback, previousDraft, lane = '', campaignName = '', thread = null, useExamples = undefined, excludeThread = null, eaccount = '' }) {
   // Weekday plus the full date in Eastern, so drafts can pin "Thursday, October 22".
   const todayDow = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const offer = offerFor(campaignName) || (CLIP_OFFER.test(lastFromUs(thread)) ? 'video' : '');
@@ -566,12 +574,13 @@ async function classifyReply({ channel, email, company, replyText, firstName, sl
 
   try {
     const result = await claudeJSON(
-      buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock }),
+      buildPrompt({ channel, email, company, replyText, firstName, slots, todayDow, caseBlock, feedback, previousDraft, lane, offer, thread, examplesBlock, signer: channel === 'email' ? require('../lib/signer').signerFor(eaccount, offer) : '' }),
       { timeout: 120000 }
     );
     // The closest example's similarity rides along: the reply agent only
     // auto-sends an unlisted question when we've answered one like it before.
     if (result && typeof result === 'object') {
+      result.offer = offer;
       result.example_match = examples[0] ? { sim: Number(examples[0].sim.toFixed(3)), type: examples[0].type || '', us: examples[0].us } : null;
     }
     // Belt and braces: the prompt bans dashes, this makes it true.

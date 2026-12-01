@@ -36,6 +36,7 @@ async function reclassifyBacklog({ limit = 25 } = {}) {
         firstName: d.first_name || (d.full_name || '').split(' ')[0] || '',
         slots: null,
         campaignName: d.campaign_name || d.heyreach_campaign_name || '',
+        eaccount: d.eaccount || '',
       });
       // A fallback result is not a classification. Leave reclassified_at unset so
       // the next run picks the row up again instead of stranding it.
