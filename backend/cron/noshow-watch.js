@@ -47,7 +47,7 @@ function phoneFromDescription(d) {
 
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-/** Fireflies evidence for one meeting: 'show' | 'wait' | null. */
+/** Fireflies evidence for one meeting: 'show' | 'wait' | 'absent' (no recording of it at all) | null (recorded, nobody but Vincent). */
 async function firefliesSignal(event, prospectEmails, recent, active) {
   const start = new Date(event.start).getTime();
   const matches = t => {
@@ -57,7 +57,9 @@ async function firefliesSignal(event, prospectEmails, recent, active) {
     return prospectEmails.some(e => parts.includes(e)) || (norm(t.title) && norm(t.title) === norm(event.title));
   };
   if ((active || []).some(m => (event.meetLink && m.meeting_link && norm(m.meeting_link) === norm(event.meetLink)) || norm(m.title) === norm(event.title))) return 'wait';
-  for (const t of recent.filter(matches)) {
+  const found = recent.filter(matches);
+  if (!found.length) return 'absent';
+  for (const t of found) {
     if ((t.duration || 0) >= MEET_MIN_MINUTES) return 'show';
     const full = await fireflies.getTranscript(t.id).catch(() => null);
     const sentences = (full && full.sentences) || [];
@@ -136,8 +138,15 @@ async function checkOne(event, ctx, { dryRun }) {
 
   if (ff === 'show' || ph === 'show') return { ...base, verdict: 'show' };
   // Never call it a no-show without reading RingCentral: wait, and after the give-up time ask Vincent instead.
-  if (ph === 'error') return ageMin < GIVE_UP_MIN ? { ...base, verdict: 'wait' } : { ...base, verdict: 'unsure', action: "couldn't read RingCentral, so nothing was marked or sent. Check if you called them" };
+  if (ph === 'error') return ageMin < GIVE_UP_MIN ? { ...base, verdict: 'wait' } : { ...base, verdict: 'unsure', action: "No Meet recording with them and I couldn't read RingCentral, so nothing was marked or sent. Check if you called them" };
   if ((ff === 'wait' || ph === 'wait' || ctx.active === null && ageMin < 60) && ageMin < GIVE_UP_MIN) return { ...base, verdict: 'wait' };
+  // Safeguard (Vincent, 12/1): a Meet booking Fireflies never joined or recorded can't be judged (they may be
+  // talking on that Meet right now), so ask instead of emailing them. Real Meet no-shows leave a short recording.
+  // Phone bookings (no Meet link) are decided by RingCentral alone.
+  if (event.meetLink && ff === 'absent') {
+    if (ageMin < 45) return { ...base, verdict: 'wait' };
+    return { ...base, verdict: 'unsure', action: 'Fireflies never joined the Meet, so I can\'t tell if you talked. Nothing was marked or sent' };
+  }
   if (!contact) return { ...base, verdict: 'noshow', action: 'no GHL contact: nothing sent' };
 
   const appt = await findAppointment(contact.id, event).catch(() => null);
@@ -177,7 +186,7 @@ async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GI
     results.push(r);
     if (dryRun) continue;
     await ref.set({ ...r, checked_at: new Date().toISOString() }, { merge: true });
-    if (r.verdict === 'unsure') await sendTelegram(`❓ ${e.title} (${r.email || ''}): no Meet recording with them, and I ${r.action}.`).catch(() => {});
+    if (r.verdict === 'unsure') await sendTelegram(`❓ Did they show? ${e.title} (${r.email || ''}): ${r.action}.`).catch(() => {});
     if (r.verdict === 'noshow') {
       const who = r.email || r.event;
       await sendTelegram(`🚫 No-show: ${e.title} (${who}). No Meet recording with them and no RingCentral call. ${r.action}.`).catch(() => {});
