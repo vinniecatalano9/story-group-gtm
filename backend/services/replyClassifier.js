@@ -398,11 +398,11 @@ A sophisticated buyer who has already had the personalized answer and is now
 comparing agencies side by side. Giving the vague answer twice loses them. Give
 the starting numbers and the shape of what they buy, then use the one thing no competitor
 will tell them. Still one number per package, never the lower ladder prices.
-"Fair ask. Our PR programs start at $10,000 a month. If the bigger need is leads, our growth engagement is $7,500 a month for three months: we run your Google Ads, tighten your website and sales messaging, and track what's converting. Where you'd land depends on how many narratives you're pushing and how wide the outlet list needs to be, which is the fifteen minutes I'd want on a call.
+"Fair ask. Our PR programs start at $10,000 a month. If the bigger need is leads, our growth engagement is $7,500 a month for three months: we run your Google Ads, tighten your website and sales messaging, and track what's converting. Where you'd land depends on how many narratives you're pushing and how wide the outlet list needs to be, which is what the call is for.
 
-One thing worth flagging as you compare. If another agency is quoting you a guaranteed number of interviews per month, that's paid placement, which is a different product than what we do. We earn coverage, so I can commit to the pitching volume and the quality of the list, not a placement count.
+One thing worth flagging as you compare. If another agency is guaranteeing a number of interviews a month, that's usually paid placement. We can do that too if it fits, but our focus is earned coverage, so I commit to the pitching volume and the quality of the list, not a placement count.
 
-Does ${'[day]'} at ${'[time]'} work to size it properly?"
+Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to size it properly?" (Vincent approved, 2026-12-01.)
 
 Never invent staffing numbers, headcount, or placements per month. If they press for those, say the call is where we scope it.
 
@@ -480,7 +480,7 @@ Draft: "Great, just sent you an invite for [Day, Month D at H:MM AM/PM] EST." Th
 draft_response="", suggested_action="They sent their own booking link: book it by hand." Vincent books these himself.
 
 --- RE_ENGAGE (they came back on their own) ---
-"Hey ${name}, good to hear from you. Does [day] at [time] work to pick it back up?"
+"Hey ${name}, good to hear from you. Does [day] at [time] or [time] EST work to pick it back up?" (Vincent, 2026-12-01.)
 
 --- REFERRAL (wrong person) ---
 (Vincent, 2026-12-01.) Pick the one that fits:
