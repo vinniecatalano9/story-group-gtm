@@ -84,6 +84,8 @@ function stripDashes(text) {
 // sells video, not PR. Its replies get the video offer and the example clip link
 // instead of the PR macros. Override the link with VIDEO_EXAMPLE_URL in .env.
 const VIDEO_CAMPAIGN = /video outbound/i;
+// Vincent's own GHL calendar ("Vincent Catalano's Personal Calendar"). For now every reply books Vincent (12/1).
+const BOOKING_LINK = () => process.env.VINCENT_BOOKING_LINK || 'https://api.leadconnectorhq.com/widget/booking/uc2TMLza9uXJASIlRnSz';
 const VIDEO_EXAMPLE_URL = () => process.env.VIDEO_EXAMPLE_URL || 'https://storygroup.wistia.com/folders/3k8j9ulubk';
 const offerFor = campaignName => (VIDEO_CAMPAIGN.test(campaignName || '') ? 'video' : '');
 
@@ -188,7 +190,7 @@ In the JSON output, prefix each message "Message 1:", "Message 2:" and separate 
     ? `THE CALENDAR LINK IS BANNED ON THIS CHANNEL. Do not include a booking link in this draft under any circumstance, including after they have confirmed they want to talk.
 On LinkedIn we do the work for them: propose a specific time, ask for their email, and send the invite from our side. If you ask people to do something they are less likely to do it, and we are the ones who want the meeting.
 The single exception is a prospect who says "not now, but reach out later" — there the link may be offered as a no-pressure option, never as the lead.`
-    : `The booking link is allowed on email, but not in the first reply. Lead with two specific times. If they reject those times, then send the link: ${process.env.CALENDLY_LINK || '[Calendly link]'}`;
+    : `The booking link is allowed on email, but not in the first reply. Lead with two specific times. If they reject those times, then send the link: ${BOOKING_LINK()}`;
 
   const ctaContext = slots && (slots.amSlot || slots.pmSlot)
     ? `Calendar slot suggestions available — amSlot=${slots.amSlot || 'n/a'}, pmSlot=${slots.pmSlot || 'n/a'}.`
@@ -433,17 +435,16 @@ Vincent's line (2026-11-30), one message, word for word, nothing added:
 [Month] is the month they named ("after the new year" = January, "Q2" = April, "in a few months" = three months from today). If they named no timing, use the month three months from today. Put that month and its year in follow_up_month ("March 2027"). We snooze the thread and follow up then, so no times, no link, no question.
 
 --- TIMES_REJECTED ("neither of those work") ---
-LinkedIn (no link, offer another time and take it off their plate):
-Message 1: No problem. Does [Monday] at [2pm EST] work?
-Message 2: If so, send over a good email and I'll get the invite out.
-
-Email (link is fine now):
-"No problem, here's my calendar, grab whatever's easiest: ${process.env.CALENDLY_LINK || '[Calendly link]'}"
+Vincent's line (2026-12-01). Offer ONE new real time (the first calendar slot above), then let them name a time or book from Vincent's calendar. Same on email and LinkedIn. Every booking is with Vincent for now.
+${signer === 'Vincent'
+  ? `"No problem ${name}. Does ${'[day]'} at ${'[time]'} EST work? If it's easier, tell me a time that works for you, or here's my link with all my open times: ${BOOKING_LINK()}"`
+  : `"No problem ${name}. Does ${'[day]'} at ${'[time]'} EST work? If it's easier, tell me a time that works for you, or here's the calendar for Vincent, our VP of Growth, who can best help with your case: ${BOOKING_LINK()}"`}
+${isLinkedIn ? 'LinkedIn: two messages. Message 1 is the "No problem... work?" sentence, Message 2 is the rest with the link. The link is allowed here.' : ''}
 
 --- INTERESTED (open positive reply) ---
 Two specific times, in Vincent's line: "Great. Are you free [day] at [time] or [time] EST?" Use the calendar slots above when given.
 Nothing before it and nothing after it, on email or LinkedIn: they already said yes, so no pitch, no explaining, just the times (Vincent, 2026-12-01).
-LinkedIn is one message. ${isLinkedIn ? 'Once they confirm, ask for their email and send the invite yourself. Never send a link.' : 'If they reject both times, the link becomes available.'}
+LinkedIn is one message. ${isLinkedIn ? 'Once they confirm, ask for their email and send the invite yourself. No link on a first yes; the link comes only after they turn down the times (TIMES_REJECTED).' : 'If they reject both times, the link becomes available.'}
 
 --- GHOST_FOLLOWUP (they showed interest, then went quiet) ---
 Assume busy, not ghosting. Melissa has booked people on the fifth follow-up.
