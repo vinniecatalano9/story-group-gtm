@@ -112,9 +112,9 @@ function videoSendDraft({ channel, firstName, company, slots }) {
     ? `${slots.day} at ${slots.time1} or ${slots.time2} EST`
     : '[day] at [time] or [time] EST';
   if (isLinkedIn) {
-    return `Message 1: Here you go ${name}, the 30 second clip from a recent shoot:\n${url}\n\nMessage 2: Would like to walk you through how video could bring in new business for ${co}. Free ${when}?`;
+    return `Message 1: Here you go ${name}, the 30 second clip from a recent shoot:\n${url}\n\nMessage 2: Happy to walk you through how a video like this could bring in new business for ${co}. Does ${when} work?`;
   }
-  return `Here you go ${name}, the 30 second clip from a recent shoot:\n${url}\nI'd like to walk you through how video could bring in new business for ${co}. Are you free ${when}?`;
+  return `Here you go ${name}, the 30 second clip from a recent shoot:\n${url}\nHappy to walk you through how a video like this could bring in new business for ${co}. Does ${when} work?`;
 }
 
 // Runs on every video-thread classification (not on a human's redraft note).
@@ -223,12 +223,12 @@ This overrides SEND_INFO. The example clip is the one thing we send before a cal
 Email:
 "Here you go ${name}, the 30 second clip from a recent shoot:
 ${videoUrl}
-I'd like to walk you through how video could bring in new business for ${company || 'your company'}. Are you free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?"
+Happy to walk you through how a video like this could bring in new business for ${company || 'your company'}. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?" (Vincent's line, 2026-12-01.)
 
 LinkedIn (2 messages):
 Message 1: Here you go ${name}, the 30 second clip from a recent shoot:
 ${videoUrl}
-Message 2: Would like to walk you through how video could bring in new business for ${company || 'you'}. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?
+Message 2: Happy to walk you through how a video like this could bring in new business for ${company || 'you'}. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?
 
 --- VIDEO COST_QUESTION (they ask what video costs; overrides the PR COST_QUESTION line) ---
 Vincent's line, 2026-12-01. One number only: video starts at $10,000. Never mention ad spend, retainers, other packages or any higher number. The only job is the call.
