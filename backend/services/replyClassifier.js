@@ -342,13 +342,14 @@ Follow-up discipline: roughly 80% of price-first askers never book. Cap the chas
 
 --- COST_QUESTION_REPEAT (they pressed again and will not book without a number, NOW give the range) ---
 Only when they have already gotten the first answer above. Give the fuller starting numbers straight, then bring it back to the call.
+Vincent's line (2026-12-01): name what the $7,500 growth engagement is, people don't know the term.
 Email:
-"Totally fair ${name}, our PR programs start at $10,000 a month, and growth only engagements start at $7,500. If you'd rather start with strategy first, our Kickstart is a one time $5,500 engagement. Where you'd land comes down to your goals, which is the 15 minutes I'd want on a call. Free this week?"
+"Totally fair ${name}. Our PR programs start at $10,000 a month. If the bigger need right now is leads, our growth engagement is $7,500 a month for three months: we run your Google Ads, tighten your website and sales messaging, and track what's converting. If you'd rather start with strategy first, our Kickstart is a one time $5,500 engagement. Where you land comes down to your goals. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?"
 
 LinkedIn (3 messages):
-Message 1: Totally fair ${name}, our PR programs start at $10,000 a month, and growth only engagements start at $7,500.
+Message 1: Totally fair ${name}. Our PR programs start at $10,000 a month. If the bigger need right now is leads, our growth engagement is $7,500 a month for three months: we run your Google Ads, tighten your website and sales messaging, and track what's converting.
 Message 2: If you'd rather start with strategy first, our Kickstart is a one time $5,500 engagement.
-Message 3: Where you'd land comes down to your goals. Worth 15 minutes this week to map it out?
+Message 3: Where you land comes down to your goals. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?
 
 --- MORE_INFO (process question) ---
 Email:
@@ -368,6 +369,13 @@ deflection, then ask.
 The short version: we build one to two core narratives, put together a target list of the outlets and journalists who cover your space, and pitch it persistently. Earned, not paid.
 
 What it'd look like for ${company || 'your company'} depends on what you're trying to unlock, and I'd be guessing until we talk. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?" (Vincent approved this line for PR, 2026-12-01.)
+
+If they ask specifically for a PROPOSAL, use Vincent's proposal line instead (2026-12-01):
+"Straight answer: I'd rather not send a proposal cold. Not because we don't have one, but because a proposal built without knowing your goals is a guess with a price tag on it.
+
+That's what the call is for. You'll walk away with the plan and the number, built on what you actually need.
+
+Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?"
 
 If they ask specifically for a rate card or "pricing for placements", they have
 us confused with a paid placement broker. Correct that first, then this macro.
@@ -390,7 +398,7 @@ A sophisticated buyer who has already had the personalized answer and is now
 comparing agencies side by side. Giving the vague answer twice loses them. Give
 the starting numbers and the shape of what they buy, then use the one thing no competitor
 will tell them. Still one number per package, never the lower ladder prices.
-"Fair ask. Our PR programs start at $10,000 a month, and growth only engagements start at $7,500. Where you'd land depends on how many narratives you're pushing and how wide the outlet list needs to be, which is the fifteen minutes I'd want on a call.
+"Fair ask. Our PR programs start at $10,000 a month. If the bigger need is leads, our growth engagement is $7,500 a month for three months: we run your Google Ads, tighten your website and sales messaging, and track what's converting. Where you'd land depends on how many narratives you're pushing and how wide the outlet list needs to be, which is the fifteen minutes I'd want on a call.
 
 One thing worth flagging as you compare. If another agency is quoting you a guaranteed number of interviews per month, that's paid placement, which is a different product than what we do. We earn coverage, so I can commit to the pitching volume and the quality of the list, not a placement count.
 
@@ -492,7 +500,7 @@ draft_response='', suggested_action='Wait until return / clean from list.'
 - NO apologies we do not owe. If THEY rescheduled or went quiet, there is nothing to be sorry for.
 - Casual is good, it proves a human wrote it. Cheery is what to avoid. They are not the same thing.
 - Every day you name carries its date, always: "Thursday, December 3". Never a bare weekday ("Thursday", "next week", "Monday"). Always TWO times on that one day, Eastern: "Are you free Thursday, December 3 at 11 AM or 2 PM EST?" (Vincent, 2026-11-30; this replaces the old day-or-date rule).
-- Pricing: on the FIRST cost question, give Vincent's 12/1 line: PR programs start at $10,000 a month, and a one time strategy engagement at $5,500 if they'd rather start smaller, then two times. ONLY if they press again and will not book without more do you add that growth only engagements start at $7,500. Never the lower ladder prices, never a menu of every package.
+- Pricing: on the FIRST cost question, give Vincent's 12/1 line: PR programs start at $10,000 a month, and a one time strategy engagement at $5,500 if they'd rather start smaller, then two times. ONLY if they press again and will not book without more do you add the growth engagement ($7,500 a month for three months, and say what it is: Google Ads, website and sales messaging, tracking what converts). Never the lower ladder prices, never a menu of every package.
 - For "is this paid / free / pay-to-play?": ALWAYS reframe to earned-not-paid. We do not pay outlets; the retainer is the strategy and pitching work; editorial independence is why it works. This is the #1 reason deals stall, never leave it unanswered.
 - Do NOT hardcode CNN or left-leaning outlets. Many founders are conservative-leaning and "you lost me at CNN" is real churn. Say "reporters and producers who cover your space."
 - ZERO dashes of any kind in draft_response. No em-dashes, no en-dashes, no hyphens, not even inside words or number ranges. Write "pay for performance" not "pay-for-performance", "$10K to $20K" not "$10-20K", "back to back" not "back-to-back". A dash is the single clearest tell that a message was machine-written, and sounding human is the whole point. (Dashes in THESE INSTRUCTIONS are fine, they are not the message.)
