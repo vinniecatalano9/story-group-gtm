@@ -68,7 +68,7 @@ function config(env = process.env) {
 const first = s => String(s || '').trim().split(/\s+/)[0] || '';
 
 // Vincent's exact lines (12/1 price, 11/30 wrong person). Code writes them so the model can't drift.
-const ASK_TIMES = slots => (slots && slots.day ? `Does ${slots.day} at ${slots.time1} or ${slots.time2} EST work?` : 'Free for 15 minutes this week?');
+const ASK_TIMES = slots => (slots && slots.day ? `Does ${slots.day} at ${slots.time1} or ${slots.time2} EST work?` : 'What day this week works for a quick call?');
 // PR price, first ask (Vincent, 2026-12-01): the real starting number plus the smaller way in, then two times.
 // A second push is not on this list: it comes to Vincent.
 const PRICE_LINES = (name, slots) => [

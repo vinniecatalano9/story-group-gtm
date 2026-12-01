@@ -201,6 +201,43 @@ async function execute(d, { channel, ref, reply, slots }) {
 
 // ── Entry point ─────────────────────────────────────────────────────────────
 
+const PENDING = new Set(); // lead keys with a live send waiting out the delay
+const DELAY_MS = () => {
+  const lo = Number(process.env.REPLY_AGENT_DELAY_MIN_SEC ?? 120);
+  const hi = Math.max(lo, Number(process.env.REPLY_AGENT_DELAY_MAX_SEC ?? 180));
+  return Math.round((lo + Math.random() * (hi - lo)) * 1000);
+};
+
+/** Wait, then return a reason to hand this to a card instead of sending, or null. */
+async function settle(db, key, ref, channel, reply) {
+  if (PENDING.has(key)) return 'send_already_pending';
+  PENDING.add(key);
+  try {
+    await new Promise(r => setTimeout(r, DELAY_MS()));
+    if (!live()) return 'mode_changed';
+    const now = (await ref.get()).data() || {};
+    if (now.handled) return 'answered_meanwhile';
+    const field = channel === 'linkedin' ? 'heyreach_conversation_id' : 'email';
+    const val = channel === 'linkedin' ? reply.heyreach_conversation_id : reply.email;
+    if (val) {
+      const mine = now.created_at && now.created_at.toMillis ? now.created_at.toMillis() : 0;
+      const snap = await db.collection('replies').where(field, '==', val).limit(50).get();
+      const newer = snap.docs.some(x => {
+        if (x.id === ref.id) return false;
+        const c = x.data().created_at;
+        return c && c.toMillis && c.toMillis() > mine;
+      });
+      if (newer) return 'newer_message';
+    }
+    return null;
+  } catch (e) {
+    console.warn('[replyAgent] settle check failed:', e.message);
+    return 'settle_unreadable';
+  } finally {
+    PENDING.delete(key);
+  }
+}
+
 /**
  * Decide (and in live mode, act on) one classified reply. Never throws.
  * @returns {{ handled: boolean, decision }} handled=true means no card is needed.
@@ -222,6 +259,13 @@ async function run({ ref, reply, channel, cls, thread = null, facts = null, slot
     if (d.action === 'BOOK' && cfg.mode === 'shadow') {
       const free = await require('./ghlCalendar').isFree(d.start, { forReplyId: ref.id }).catch(() => false);
       if (!free) { d.action = 'TAP'; d.failed.push('time_not_open'); }
+    }
+    if (cfg.mode === 'live' && d.action !== 'TAP' && d.action !== 'PASS') {
+      // Wait 2 to 3 minutes so it reads like a person (Vincent, 12/1), then
+      // make sure nothing changed: answered by hand, a newer message from
+      // them, or another send to this lead already waiting. Any of those = card.
+      const why = await settle(db, key, ref, channel, reply);
+      if (why) { d.failed.push(why); d.action = 'TAP'; }
     }
     if (cfg.mode === 'live' && d.action !== 'TAP' && d.action !== 'PASS') {
       try {
