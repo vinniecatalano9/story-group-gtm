@@ -285,12 +285,19 @@ function etBusinessDays(now, startInDays, count) {
 // 2026-10-20). Each offer writes two holds to Firestore slot_holds; the finder
 // treats them as busy. A hold lapses on its own once the slot has passed.
 
+const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 24);
+const START_IN_DAYS = () => Number(process.env.REPLY_START_IN_DAYS || 1);
+
 async function activeHolds(exceptReplyId) {
   try {
     const { db } = require('./db');
     const snap = await db.collection('slot_holds').where('end', '>', new Date()).get();
     return snap.docs.map(d => d.data())
       .filter(h => !exceptReplyId || h.reply_id !== exceptReplyId)
+      // Reply-card holds lapse a day after the offer (Vincent, 2026-12-01): unsent
+      // drafts were holding 57 slots and pushing every offer a week out. Cadence
+      // holds keep their full life. Booking still checks the real calendar.
+      .filter(h => h.source === 'cadence' || !h.created_at || (Date.now() - (h.created_at.toDate ? h.created_at.toDate() : new Date(h.created_at)).getTime()) < HOLD_HOURS() * 36e5)
       .map(h => ({ start: h.start.toDate ? h.start.toDate() : new Date(h.start), end: h.end.toDate ? h.end.toDate() : new Date(h.end) }));
   } catch (e) {
     console.warn('[calendar] slot holds unreadable:', e.message);
@@ -338,7 +345,7 @@ const draftOffersSlots = (draft, open) =>
  * @param {string} forReplyId  the reply being drafted; its own holds don't block it.
  * @returns {{day, time1, time2, starts, people, unreadable}} day is null when nothing fits.
  */
-async function findMeetingSlots({ people = ['vincent'], startInDays = 2, searchDays = 5, now = new Date(), forReplyId = null } = {}) {
+async function findMeetingSlots({ people = ['vincent'], startInDays = START_IN_DAYS(), searchDays = 5, now = new Date(), forReplyId = null } = {}) {
   const ids = PEOPLE();
   const unreadable = [];
   const readable = [];

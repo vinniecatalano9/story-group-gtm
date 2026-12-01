@@ -54,11 +54,19 @@ async function freeStarts(from, to) {
   return out.sort((a, b) => a - b);
 }
 
+const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 24);
+const START_IN_DAYS = () => Number(process.env.REPLY_START_IN_DAYS || 1);
+
 async function activeHolds(exceptReplyId) {
   try {
     const { db } = require('./db');
     const snap = await db.collection('slot_holds').where('end', '>', new Date()).get();
-    return snap.docs.map(x => x.data()).filter(h => !exceptReplyId || h.reply_id !== exceptReplyId)
+    return snap.docs.map(x => x.data())
+      .filter(h => !exceptReplyId || h.reply_id !== exceptReplyId)
+      // Reply-card holds lapse a day after the offer (Vincent, 2026-12-01): unsent
+      // drafts were holding 57 slots and pushing every offer a week out. Cadence
+      // holds keep their full life. Booking still checks the real calendar.
+      .filter(h => h.source === 'cadence' || !h.created_at || (Date.now() - (h.created_at.toDate ? h.created_at.toDate() : new Date(h.created_at)).getTime()) < HOLD_HOURS() * 36e5)
       .map(h => ({ start: h.start.toDate ? h.start.toDate() : new Date(h.start), end: h.end.toDate ? h.end.toDate() : new Date(h.end) }));
   } catch (e) {
     console.warn('[ghlCalendar] slot holds unreadable:', e.message);
@@ -79,11 +87,12 @@ function label(t) {
 
 /**
  * One day, a morning and an afternoon time, both free on GHL and not held for
- * another prospect. Starts `startInDays` days out (48 hours of runway, same as
- * the Google finder). Holidays skipped.
+ * another prospect. Starts the next business day (Vincent, 2026-12-01: never a
+ * week out; REPLY_START_IN_DAYS). If no day has both, two open times at least
+ * 2 hours apart on the earliest day beat a later day. Holidays skipped.
  * @returns {{day, time1, time2, starts, people, unreadable, source}} day null when nothing fits.
  */
-async function findSlots({ startInDays = 2, searchDays = 6, now = new Date(), forReplyId = null } = {}) {
+async function findSlots({ startInDays = START_IN_DAYS(), searchDays = 6, now = new Date(), forReplyId = null } = {}) {
   const t = z.parts(now, ET);
   const days = [];
   for (let i = startInDays; days.length < searchDays && i < startInDays + 14; i++) {
@@ -111,11 +120,21 @@ async function findSlots({ startInDays = 2, searchDays = 6, now = new Date(), fo
   for (const day of days) {
     const am = AM_TIMES.find(([h, m]) => ok(z.instant(ET, day.y, day.m, day.d, h, m)));
     const pm = PM_TIMES.find(([h, m]) => ok(z.instant(ET, day.y, day.m, day.d, h, m)));
-    if (am && pm) {
+    let pair = am && pm ? [am, pm] : null;
+    if (!pair) {
+      const open = [...AM_TIMES, ...PM_TIMES].filter(([h, m]) => ok(z.instant(ET, day.y, day.m, day.d, h, m)))
+        .sort((a, b) => (a[0] * 60 + a[1]) - (b[0] * 60 + b[1]));
+      for (let i = 0; i < open.length && !pair; i++) {
+        const later = open.find(o => (o[0] * 60 + o[1]) - (open[i][0] * 60 + open[i][1]) >= 120);
+        if (later) pair = [open[i], later];
+      }
+    }
+    if (pair) {
+      const [a, b] = pair;
       return {
         day: `${z.DOW[day.dow]}, ${MONTHS[day.m - 1]} ${day.d}`,
-        time1: fmtTime(...am), time2: fmtTime(...pm),
-        starts: [z.instant(ET, day.y, day.m, day.d, ...am).toISOString(), z.instant(ET, day.y, day.m, day.d, ...pm).toISOString()],
+        time1: fmtTime(...a), time2: fmtTime(...b),
+        starts: [z.instant(ET, day.y, day.m, day.d, ...a).toISOString(), z.instant(ET, day.y, day.m, day.d, ...b).toISOString()],
         people: ['vincent'], unreadable: [], source: 'ghl',
       };
     }
