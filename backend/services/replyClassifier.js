@@ -365,7 +365,7 @@ deflection, then ask.
 
 The short version: we build one to two core narratives, put together a target list of the outlets and journalists who cover your space, and pitch it persistently. Earned, not paid.
 
-What it'd look like for ${company || 'your company'} depends on what you're trying to unlock, and I'd be guessing until we talk. Does ${'[day]'} at ${'[time]'} work?"
+What it'd look like for ${company || 'your company'} depends on what you're trying to unlock, and I'd be guessing until we talk. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?" (Vincent approved this line for PR, 2026-12-01.)
 
 If they ask specifically for a rate card or "pricing for placements", they have
 us confused with a paid placement broker. Correct that first, then this macro.
