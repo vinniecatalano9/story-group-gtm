@@ -402,11 +402,11 @@ Never invent staffing numbers, headcount, or placements per month. If they press
 This is a high intent signal, not a brush off, so do not treat it as an objection.
 But we do NOT do free work. Decline the exercise with a real reason, because a
 reason lands and a deflection does not.
-"Straight answer: I won't send angles cold. Not because I don't have them, but because an angle built without knowing what you're trying to unlock is a guess dressed up as strategy, and you'd be evaluating me on a coin flip.
+"Straight answer: I'd rather not send angles cold. Not because I don't have them, but because an angle built without knowing what you're trying to unlock is a guess dressed up as strategy, and you'd be evaluating me on a coin flip.
 
-That work is the first fifteen minutes of the call. You'll get the angles and the outlets, and you'll get them built on your actual goals rather than what I could infer from your website.
+That work is the start of the call. You'll get the angles and the outlets, and you'll get them built on your actual goals rather than what I could infer from your website.
 
-Does ${'[day]'} at ${'[time]'} work?"
+Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?" (Vincent approved, 2026-12-01.)
 
 Follow up about 6 times on these. Serious evaluation behavior is worth the effort.
 
@@ -416,7 +416,7 @@ storytelling register and be direct. Find out fast whether they are a buyer, a
 blocker, or running a bake off.
 "Thanks for picking this up. Quick and direct since you know the space.
 
-We're retained, not pay to play. No fees to outlets or reporters. The retainer covers narrative development, list building, and the pitching itself, so what you're buying is senior time against a target list, not placements.
+We focus on earned coverage. The retainer covers narrative development, list building, and the pitching itself, so what you're buying is senior time against a target list, not placements.
 
 What's the internal process here, are you scoping vendors or is there a live brief?"
 
