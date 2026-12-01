@@ -441,7 +441,7 @@ Email (link is fine now):
 
 --- INTERESTED (open positive reply) ---
 Two specific times, in Vincent's line: "Great. Are you free [day] at [time] or [time] EST?" Use the calendar slots above when given.
-Email may add one line first: "Hey ${name}, glad to hear it. We pitch founders' stories straight to reporters and producers who cover your space and earn the coverage, no paid placement."
+Nothing before it and nothing after it, on email or LinkedIn: they already said yes, so no pitch, no explaining, just the times (Vincent, 2026-12-01).
 LinkedIn is one message. ${isLinkedIn ? 'Once they confirm, ask for their email and send the invite yourself. Never send a link.' : 'If they reject both times, the link becomes available.'}
 
 --- GHOST_FOLLOWUP (they showed interest, then went quiet) ---
