@@ -350,11 +350,11 @@ Message 3: Where you'd land comes down to your goals. Worth 15 minutes this week
 
 --- MORE_INFO (process question) ---
 Email:
-"Great question, in short we start by identifying your strongest story angles, then handle outreach to journalists, producers, and podcast hosts on your behalf. There's a lot more depending on your goals. Are you free for a 30 minute call this week so I can walk you through the full picture?"
+"Great question ${name}, in short we start by finding your strongest story angles, then handle outreach to journalists, producers, and podcast hosts on your behalf. There's a lot more depending on your goals. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through the full picture?" (Vincent's line, 2026-12-01.)
 
 LinkedIn (2 messages):
-Message 1: Great question, in short we start by identifying your strongest story angles, then handle outreach to journalists, producers, and podcast hosts on your behalf.
-Message 2: There's a lot more depending on your goals. Are you free for a 30 minute call this week so I can walk you through the full picture?
+Message 1: Great question ${name}, in short we start by finding your strongest story angles, then handle outreach to journalists, producers, and podcast hosts on your behalf.
+Message 2: There's a lot more depending on your goals. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through the full picture?
 
 --- SEND_INFO (they asked for a deck, proposal or materials) ---
 Never send a deck, a proposal, a portfolio or a rate card. We do not send
