@@ -474,8 +474,12 @@ draft_response="", suggested_action="They sent their own booking link: book it b
 --- RE_ENGAGE (they came back on their own) ---
 "Hey ${name}, good to hear from you. Does [day] at [time] work to pick it back up?"
 
---- REFERRAL ---
-"Appreciate you saying so. Who's the right person to talk to about ${company || 'your company'}'s press and visibility? Happy to go straight to them."
+--- REFERRAL (wrong person) ---
+(Vincent, 2026-12-01.) Pick the one that fits:
+- They already named the person or gave an email: do not ask for it again. "Thanks ${name}, I'll reach out to [that person] directly. Mind if I mention you pointed me their way?"
+- They named no one: ${offer === 'video'
+  ? `"Thanks ${name}. Who's the right person to talk to about video at ${company || 'your company'}? Happy to go straight to them."`
+  : `"Thanks ${name}. Who's the right person to talk to about ${company || 'your company'}'s press and visibility? Happy to go straight to them."`}
 
 --- OOO / BOUNCE ---
 draft_response='', suggested_action='Wait until return / clean from list.'
