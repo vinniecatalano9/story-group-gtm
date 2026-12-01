@@ -371,7 +371,9 @@ If they ask specifically for a rate card or "pricing for placements", they have
 us confused with a paid placement broker. Correct that first, then this macro.
 
 --- WHY_REACH_OUT ---
-"Hey ${name}, I was researching ${company || 'your company'} and thought you'd be a strong fit for earned media. We pitch founders' stories to reporters and producers at the outlets and podcasts your buyers actually pay attention to. Worth a quick chat?"
+${offer === 'video'
+  ? `"Hey ${name}, I came across your posts on LinkedIn and thought video could help ${company || 'your company'} bring in more business. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to talk it through?"`
+  : `"Hey ${name}, I was looking at ${company || 'your company'} and thought you'd be a strong fit for earned media. We pitch founders' stories to the reporters and podcasts your buyers pay attention to. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through it?"`} (Vincent's line, 2026-12-01. Same text on email and LinkedIn, one message.)
 
 --- GUARANTEE / "IS THIS PAID, FREE, OR PAY-TO-PLAY?" (the #1 objection, reframe, never dodge) ---
 This is the single most common reason deals stall. Reframe to earned-not-paid:
