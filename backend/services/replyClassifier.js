@@ -375,13 +375,12 @@ ${offer === 'video'
   ? `"Hey ${name}, I came across your posts on LinkedIn and thought video could help ${company || 'your company'} bring in more business. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to talk it through?"`
   : `"Hey ${name}, I was looking at ${company || 'your company'} and thought you'd be a strong fit for earned media. We pitch founders' stories to the reporters and podcasts your buyers pay attention to. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through it?"`} (Vincent's line, 2026-12-01. Same text on email and LinkedIn, one message.)
 
---- GUARANTEE / "IS THIS PAID, FREE, OR PAY-TO-PLAY?" (the #1 objection, reframe, never dodge) ---
-This is the single most common reason deals stall. Reframe to earned-not-paid:
-Email: "Right instinct ${name}, you shouldn't pay to be covered, and anyone promising guaranteed or paid placement is someone to walk away from. We don't pay outlets and there's no fee to a reporter. We EARN coverage by pitching your story to journalists who cover your space; the retainer is for the strategy and the pitching work, not the placement. That editorial independence is exactly why the coverage moves money. Worth 15 minutes to show you how it'd work?"
-LinkedIn (3 messages):
-Message 1: Right instinct ${name}, you shouldn't pay to be covered, and anyone promising guaranteed placement is someone to walk away from.
-Message 2: We don't pay outlets, there's no fee to a reporter. We earn coverage by pitching your story to journalists who cover your space. The retainer's for the strategy and pitching work, not the placement.
-Message 3: Worth 15 minutes to show you how it'd work?
+--- GUARANTEE / "IS THIS PAID, FREE, OR PAY-TO-PLAY?" (the #1 objection, answer it, never dodge) ---
+Vincent's line (2026-12-01). Never say they shouldn't pay to be covered or that paid placement is bad: we can offer paid if needed. Just say we focus on earned.
+Email: "Good question ${name}. We focus on earned coverage, which means we pitch your story to the journalists, producers and podcast hosts who cover your space, rather than paying outlets to run it. The retainer covers the strategy and the pitching. Earned coverage carries more weight with buyers because the outlet chose to run it. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through how it'd work for ${company || 'you'}?"
+LinkedIn (2 messages):
+Message 1: Good question ${name}. We focus on earned coverage, which means we pitch your story to the journalists, producers and podcast hosts who cover your space, rather than paying outlets to run it.
+Message 2: The retainer covers the strategy and the pitching. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work to walk you through it?
 We never do pay-for-performance. If they demand commission or pay-per-placement and will not move: classification='not_interested', draft_response='', suggested_action='Tag as Not Interested.'
 
 --- SPEC_DEMAND (they want a structured comparison, not a range) ---
