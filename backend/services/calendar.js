@@ -406,4 +406,36 @@ function peopleFromNote(note) {
   return people;
 }
 
-module.exports = { getAvailableSlots, getTodaysEvents, getEventsWindow, findMeetingSlots, peopleFromNote, holdSlots, releaseHolds, draftOffersSlots };
+/**
+ * Events that STARTED between timeMin and timeMax (Dates), with attendees,
+ * their response, description and Meet link. For the no-show watch.
+ */
+async function getEventsStartedBetween(timeMin, timeMax) {
+  const calId = CALENDAR_ID();
+  if (!calId) return [];
+  const res = await getCalendar().events.list({
+    calendarId: calId,
+    timeMin: new Date(timeMin.getTime() - 4 * 3600e3).toISOString(), // timeMin filters on END time; widen, then filter on start
+    timeMax: timeMax.toISOString(),
+    singleEvents: true,
+    orderBy: 'startTime',
+    maxResults: 50,
+  });
+  return (res.data.items || [])
+    .filter(e => e.status !== 'cancelled' && e.start?.dateTime)
+    .map(e => ({
+      id: e.id,
+      title: e.summary || '',
+      start: e.start.dateTime,
+      end: e.end?.dateTime || null,
+      description: e.description || '',
+      organizerIsMe: !!(e.organizer && (e.organizer.self || /vincent@storygroup\.io/i.test(e.organizer.email || ''))),
+      meetLink: e.hangoutLink || (e.conferenceData?.entryPoints || []).find(x => x.entryPointType === 'video')?.uri || '',
+      attendees: (e.attendees || [])
+        .map(a => ({ email: (a.email || '').toLowerCase(), name: a.displayName || '', self: !!a.self, response: a.responseStatus || '' }))
+        .filter(a => a.email),
+    }))
+    .filter(e => { const t = new Date(e.start).getTime(); return t >= timeMin.getTime() && t <= timeMax.getTime(); });
+}
+
+module.exports = { getEventsStartedBetween, getAvailableSlots, getTodaysEvents, getEventsWindow, findMeetingSlots, peopleFromNote, holdSlots, releaseHolds, draftOffersSlots };

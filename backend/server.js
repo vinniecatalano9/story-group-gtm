@@ -910,6 +910,19 @@ cron.schedule('*/10 * * * *', async () => {
   }
 }, { timezone: 'America/Chicago', recoverMissedExecutions: true });
 
+// No-show watch (Vincent, 11/30): 30+ min after a booked prospect call, no Meet recording with them and no
+// RingCentral call → GHL appointment set to noshow, which fires GHL's rebook email + call task. NOSHOW_WATCH=off stops it.
+cron.schedule('5,15,25,35,45,55 * * * *', async () => {
+  try {
+    const { runNoShowWatch } = require('./cron/noshow-watch');
+    const r = await runNoShowWatch();
+    const n = (r.results || []).filter(x => x.verdict === 'noshow').length;
+    if (n) console.log(`[cron] no-show watch: ${n} no-show(s)`);
+  } catch (e) {
+    console.error('[cron] no-show watch error:', e.message);
+  }
+}, { timezone: 'America/Chicago', recoverMissedExecutions: true });
+
 // Ad lead cadence: every 10 min — replies (IMAP + RingCentral texts), due
 // steps (Telegram approval cards unless CADENCE_MODE=live), sheet write-back.
 cron.schedule('*/10 * * * *', async () => {
