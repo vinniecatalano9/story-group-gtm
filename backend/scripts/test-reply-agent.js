@@ -86,7 +86,7 @@ t('flat no closes with no reply', () => {
   assert.equal(d.action, 'CLOSE');
   assert.equal(d.text, null);
 });
-t('first price ask sends the $10,000 line', () => {
+t('first price ask sends the $10,000 + $5,500 line', () => {
   const draft = "Message 1: Fair question Dana, we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly.\n\nMessage 2: The first call is where we figure out where you'd fit and what it'd run. Free for 15 minutes this week?";
   const d = p.decide({ ...base, cls: cls('cost_question', { draft_response: draft }), reply: reply('Cost?') });
   assert.equal(d.action, 'SEND', d.failed.join());
@@ -95,7 +95,7 @@ t('first price ask sends the $10,000 line', () => {
 t('price always goes out in his exact words, whatever the model drafted', () => {
   const d = p.decide({ ...base, cls: cls('cost_question', { draft_response: 'We start at $10,000, growth from $7,500. Are you free Thursday at 11?' }), reply: reply('Cost?') });
   assert.equal(d.action, 'SEND', d.failed.join());
-  assert(d.text.endsWith('Free for 15 minutes this week?') && !d.text.includes('7,500'));
+  assert(d.text.includes('$5,500') && d.text.endsWith('Does Thursday, December 3 at 11 AM or 3 PM EST work?') && !d.text.includes('7,500'));
 });
 t('a flat no the model called soft gets no reply', () => {
   assert.equal(p.decide({ ...base, cls: cls('soft_no'), reply: reply('Not a fit.') }).action, 'CLOSE');
@@ -202,11 +202,11 @@ t('LinkedIn thread maps senders', () => {
 t('video price ask gets the video line with two real times', () => {
   const d = p.decide({ ...base, channel: 'email', thread: [{ from: 'us', text: 'Want the clip?' }, { from: 'them', text: 'what do you charge?' }], cls: cls('cost_question', { offer: 'video' }), reply: reply('what do you charge for that?', { email: 'd@a.com' }) });
   assert.equal(d.action, 'SEND', d.failed.join());
-  assert(d.text.includes('video starts at $10,000') && d.text.includes('Thursday, December 3 at 11 AM or 3 PM EST?') && !d.text.includes('monthly'));
+  assert(d.text.includes('video starts at $10,000') && d.text.includes('Does Thursday, December 3 at 11 AM or 3 PM EST work?') && !d.text.includes('monthly'));
 });
 t('PR price ask still gets the PR line', () => {
   const d = p.decide({ ...base, cls: cls('cost_question'), reply: reply('Cost?') });
-  assert(d.text.includes('we start at $10,000') && !d.text.includes('video'));
+  assert(d.text.includes('start at $10,000 a month') && !d.text.includes('video'));
 });
 const { signerFor, applySignoff } = require('../lib/signer');
 t('sign-off follows the sending inbox', () => {

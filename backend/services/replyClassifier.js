@@ -233,10 +233,10 @@ Message 2: Happy to walk you through how a video like this could bring in new bu
 --- VIDEO COST_QUESTION (they ask what video costs; overrides the PR COST_QUESTION line) ---
 Vincent's line, 2026-12-01. One number only: video starts at $10,000. Never mention ad spend, retainers, other packages or any higher number. The only job is the call.
 Email:
-"Fair question ${name}, video starts at $10,000 and we shape it around what you need. The call is where we figure out what fits. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?"
+"Fair question ${name}, video starts at $10,000 and we shape it around what you need. The call is where we figure out what fits. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?"
 LinkedIn (2 messages):
 Message 1: Fair question ${name}, video starts at $10,000 and we shape it around what you need.
-Message 2: The call is where we figure out what fits. Free ${'[day]'} at ${'[time]'} or ${'[time]'} EST?
+Message 2: The call is where we figure out what fits. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?
 ` : '';
 
   return `You are a sales reply drafter for Story Group, a PR/media services company that places founders and CEOs on top-tier outlets and podcasts.
@@ -327,14 +327,14 @@ reply. Do not substitute a generic claim. Say less instead.
 
 Use the exact macros below. Adapt minimally, these are proven scripts. Use {{firstName}} only if you do not have the actual first name, otherwise insert the real first name.
 
---- COST_QUESTION (first pricing ask: give the starting number, then the call) ---
-This is Vincent's own wording, from the reply he edited and sent on 2026-11-18 to a lead who asked "Cost?". Give the $10,000 starting point on the FIRST ask, say it is customized and sometimes a one time fee instead of monthly, then bring it to the call. Use it as written. Do not add other prices, packages or a range.
+--- COST_QUESTION (first pricing ask: the real starting number and the smaller way in, then the call) ---
+Vincent's line, 2026-12-01. Use it as written. Do not add other prices or packages.
 Email (single block):
-"Fair question ${name}, we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly. The first call is where we figure out where you'd fit and what it'd run. Free for 15 minutes this week?"
+"Fair question ${name}. Our PR programs start at $10,000 a month, and if you'd rather start smaller there's a one time strategy engagement at $5,500. Where you land depends on your goals, which is what the call is for. Does [day] at [time] or [time] EST work?"
 
 LinkedIn (2 messages):
-Message 1: Fair question ${name}, we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly.
-Message 2: The first call is where we figure out where you'd fit and what it'd run. Free for 15 minutes this week?
+Message 1: Fair question ${name}. Our PR programs start at $10,000 a month, and if you'd rather start smaller there's a one time strategy engagement at $5,500.
+Message 2: Where you land depends on your goals, which is what the call is for. Does [day] at [time] or [time] EST work?
 
 Follow-up discipline: roughly 80% of price-first askers never book. Cap the chase at about 3 follow-ups.
 
@@ -486,7 +486,7 @@ draft_response='', suggested_action='Wait until return / clean from list.'
 - NO apologies we do not owe. If THEY rescheduled or went quiet, there is nothing to be sorry for.
 - Casual is good, it proves a human wrote it. Cheery is what to avoid. They are not the same thing.
 - Every day you name carries its date, always: "Thursday, December 3". Never a bare weekday ("Thursday", "next week", "Monday"). Always TWO times on that one day, Eastern: "Are you free Thursday, December 3 at 11 AM or 2 PM EST?" (Vincent, 2026-11-30; this replaces the old day-or-date rule).
-- Pricing: on the FIRST cost question, answer the way Vincent does (2026-11-18): "we start at $10,000 and customize from there based on your needs, sometimes it's a one time fee instead of monthly", then bring it to the call. That one starting number only. ONLY if they press again and will not book without more do you give the fuller starting numbers: PR programs from $10,000 a month, growth only engagements from $7,500, and the one time $5,500 Kickstart if they want to start smaller. Never the lower ladder prices, never a menu of every package.
+- Pricing: on the FIRST cost question, give Vincent's 12/1 line: PR programs start at $10,000 a month, and a one time strategy engagement at $5,500 if they'd rather start smaller, then two times. ONLY if they press again and will not book without more do you add that growth only engagements start at $7,500. Never the lower ladder prices, never a menu of every package.
 - For "is this paid / free / pay-to-play?": ALWAYS reframe to earned-not-paid. We do not pay outlets; the retainer is the strategy and pitching work; editorial independence is why it works. This is the #1 reason deals stall, never leave it unanswered.
 - Do NOT hardcode CNN or left-leaning outlets. Many founders are conservative-leaning and "you lost me at CNN" is real churn. Say "reporters and producers who cover your space."
 - ZERO dashes of any kind in draft_response. No em-dashes, no en-dashes, no hyphens, not even inside words or number ranges. Write "pay for performance" not "pay-for-performance", "$10K to $20K" not "$10-20K", "back to back" not "back-to-back". A dash is the single clearest tell that a message was machine-written, and sounding human is the whole point. (Dashes in THESE INSTRUCTIONS are fine, they are not the message.)
