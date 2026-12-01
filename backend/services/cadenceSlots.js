@@ -13,7 +13,8 @@
 // - Every offered time is held in slot_holds so no other lead (or LinkedIn
 //   reply offer) gets it. A window that's full or held rolls to the next
 //   business day. A held time is offered again only once every open slot in
-//   the next 5 business days is held, oldest hold first.
+//   the next 5 business days is held, oldest hold first. Holds lapse 24 hours
+//   after the offer (REPLY_HOLD_HOURS, 12/1).
 
 const { google } = require('googleapis');
 const z = require('../lib/zoned');
@@ -68,11 +69,18 @@ async function calendarBusy(timeMin, timeMax) {
 
 const toDate = v => (v && v.toDate ? v.toDate() : new Date(v));
 
-/** Every hold that hasn't passed: { start, end, key, created_at }. */
+// A held time frees up a day after it was offered (Vincent, 2026-12-01): week-old
+// offers to leads who never answered were pushing every new lead's times a week
+// out (Kenneth got 12/8 on 12/1). Same rule as the reply bot (ghlCalendar.js).
+// A late yes to a lapsed time still books if the calendar is free.
+const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 24);
+const freshHold = h => !h.created_at || Date.now() - toDate(h.created_at).getTime() < HOLD_HOURS() * 36e5;
+
+/** Every hold that hasn't passed or lapsed: { start, end, key, created_at }. */
 async function activeHolds() {
   const { db } = require('./db');
   const snap = await db.collection('slot_holds').where('end', '>', new Date()).get();
-  return snap.docs.map(d => d.data()).map(h => ({
+  return snap.docs.map(d => d.data()).filter(freshHold).map(h => ({
     start: toDate(h.start), end: toDate(h.end), key: h.reply_id || '', created_at: toDate(h.created_at || 0),
   }));
 }
@@ -232,7 +240,7 @@ async function openTimes({ days = LOOKAHEAD_DAYS } = {}) {
   // Whose lead each hold is (sheet Assigned Rep). LinkedIn reply offers are Vincent's own.
   const repOf = {};
   for (const l of await require('./cadence').listLeads().catch(() => [])) repOf[`cadence:${l.email}`] = l.rep || '';
-  const holds = (await db.collection('slot_holds').where('end', '>', now).get()).docs.map(d => d.data()).map(h => {
+  const holds = (await db.collection('slot_holds').where('end', '>', now).get()).docs.map(d => d.data()).filter(freshHold).map(h => {
     const source = h.source || (h.reply_id ? 'linkedin' : '');
     const rep = source === 'cadence' ? (repOf[h.reply_id] || '') : 'Vincent';
     return { start: toDate(h.start), end: toDate(h.end), name: h.name || 'unnamed', source, rep, mine: /^vincent/i.test(rep) };

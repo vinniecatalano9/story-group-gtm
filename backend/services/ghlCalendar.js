@@ -63,10 +63,10 @@ async function activeHolds(exceptReplyId) {
     const snap = await db.collection('slot_holds').where('end', '>', new Date()).get();
     return snap.docs.map(x => x.data())
       .filter(h => !exceptReplyId || h.reply_id !== exceptReplyId)
-      // Reply-card holds lapse a day after the offer (Vincent, 2026-12-01): unsent
-      // drafts were holding 57 slots and pushing every offer a week out. Cadence
-      // holds keep their full life. Booking still checks the real calendar.
-      .filter(h => h.source === 'cadence' || !h.created_at || (Date.now() - (h.created_at.toDate ? h.created_at.toDate() : new Date(h.created_at)).getTime()) < HOLD_HOURS() * 36e5)
+      // Every hold lapses a day after the offer (Vincent, 2026-12-01): unsent
+      // drafts and unanswered cadence offers were pushing every offer a week
+      // out. Same rule in cadenceSlots.js. Booking still checks the real calendar.
+      .filter(h => !h.created_at || (Date.now() - (h.created_at.toDate ? h.created_at.toDate() : new Date(h.created_at)).getTime()) < HOLD_HOURS() * 36e5)
       .map(h => ({ start: h.start.toDate ? h.start.toDate() : new Date(h.start), end: h.end.toDate ? h.end.toDate() : new Date(h.end) }));
   } catch (e) {
     console.warn('[ghlCalendar] slot holds unreadable:', e.message);
