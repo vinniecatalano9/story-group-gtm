@@ -1073,6 +1073,26 @@ async function onReply(lead, channel, text, at) {
   ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
 }
 
+// One failed IMAP check is normal (Gmail times out now and then; the next run
+// searches the same window). Six in a row (an hour) means Gmail access is
+// broken, so tell Vincent in Reply Bot once, and again when it recovers.
+const IMAP_ALERT_AFTER = 6;
+let _imapFails = 0;
+let _imapAlerted = false;
+async function imapStreak(ok, error) {
+  if (ok) {
+    if (_imapAlerted) await ping('✅ Gmail reply check is working again. Ad lead replies are being read.');
+    _imapFails = 0;
+    _imapAlerted = false;
+    return;
+  }
+  _imapFails++;
+  if (_imapFails >= IMAP_ALERT_AFTER && !_imapAlerted) {
+    _imapAlerted = true;
+    await ping(`⚠️ Gmail reply check has failed ${_imapFails} times in a row (about an hour). Ad lead email replies are NOT being seen, so the cadence could keep following up with someone who answered.\n\nLast error: ${esc(String(error || 'none').slice(0, 200))}\n\nLikely cause: the vincent@storygroup.io app password in /root/.gmail-login changed or was revoked.`);
+  }
+}
+
 /** Look for email and text replies from every lead that's had a touch. */
 async function checkReplies() {
   const all = await listLeads();
@@ -1086,6 +1106,7 @@ async function checkReplies() {
     const r = await gmailInbox({ op: 'replies', emails: emailLeads.map(l => l.email), since: since.toISOString().slice(0, 10) })
       .catch(e => ({ ok: false, error: e.message }));
     if (!r.ok) console.warn('[cadence] IMAP reply check failed:', r.error);
+    await imapStreak(r.ok, r.error);
     // Oldest first, and a fresh read of the lead each time: a yes and a
     // reschedule can land in one check, and the second must see the booking.
     const msgs = (r.ok ? r.messages : []).slice().sort((a, b) => (new Date(a.date) || 0) - (new Date(b.date) || 0));
