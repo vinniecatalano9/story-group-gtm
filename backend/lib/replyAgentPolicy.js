@@ -286,7 +286,9 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
     const video = (process.env.VIDEO_EXAMPLE_URL || 'https://storygroup.wistia.com/folders/3k8j9ulubk');
     gate('no_link', urls.every(u => u.startsWith(video)), 'a link other than the video clip');
     // Any time the draft offers must be a real open time (a stray "Thursday at 2" is a guess).
-    const offered = msg.match(/\b\d{1,2}(?::\d{2})?\s?(?:AM|PM)\b/gi) || [];
+    // Skip their local times in parentheses, e.g. "(11 AM or 1 PM MST)": the
+    // classifier adds them after the EST times, and they're never EST slots.
+    const offered = msg.replace(/\([^()]*\b(?:AM|PM)\b[^()]*\)/gi, '').match(/\b\d{1,2}(?::\d{2})?\s?(?:AM|PM)\b/gi) || [];
     if (kind !== 'times' && kind !== 'book' && offered.length) {
       const real = slots && slots.day ? [slots.time1, slots.time2].map(t => t.replace(/\s/g, '').toUpperCase()) : [];
       gate('times_are_real', !!(slots && slots.day && msg.includes(slots.day) && offered.every(t => real.includes(t.replace(/\s/g, '').toUpperCase()))), 'offers times that are not the real open times');
