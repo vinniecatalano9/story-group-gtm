@@ -1009,7 +1009,7 @@ cron.schedule('*/30 * * * *', async () => {
 cron.schedule('*/10 * * * *', async () => {
   try {
     const { reclassifyBacklog } = require('./cron/reclassify');
-    const r = await reclassifyBacklog({ limit: 4 });
+    const r = await reclassifyBacklog({ limit: 4, incremental: true });
     if (r.processed) console.log('[cron] draft backlog:', JSON.stringify(r));
   } catch (e) {
     console.error('[cron] draft backlog error:', e.message);

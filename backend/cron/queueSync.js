@@ -283,7 +283,7 @@ async function syncQueue(opts = {}) {
   if (!dryRun && refreshed + created + campaigned > 0) {
     try {
       const { reclassifyBacklog } = require('./reclassify');
-      reclassify = await reclassifyBacklog({ limit: 10 });
+      reclassify = await reclassifyBacklog({ limit: 10, incremental: true });
     } catch (e) {
       console.error('[queueSync] reclassify pass failed:', e.message);
     }

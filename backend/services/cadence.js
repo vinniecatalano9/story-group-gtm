@@ -1432,7 +1432,12 @@ function touchesSoFar(lead) {
 
 async function syncSheet({ all = false } = {}) {
   // Untagged leads keep whatever the team typed in J:M.
-  const leads = (await listLeads()).filter(l => l.tagged_at && (all || l.sheet_dirty));
+  // Firestore cost (12/1): this runs every minute from the dispatcher, and reading
+  // every ad lead to find the one or two dirty rows was ~88K reads a day. Ask for
+  // the dirty rows only; a minute with nothing to write costs one read.
+  const source = all ? await listLeads()
+    : (await leadsCol().where('sheet_dirty', '==', true).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  const leads = source.filter(l => l.tagged_at && (all || l.sheet_dirty));
   if (!leads.length) return 0;
   const n = await require('./adLeadsSheet').writeBack(leads.map(l => ({
     email: realEmail(l), phone: l.phone, touches: touchesSoFar(l),

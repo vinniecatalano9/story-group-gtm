@@ -430,7 +430,16 @@ export default function AdLeads({ api }) {
   const load = useCallback(() => {
     fetch(`${api}/api/cadence/leads`).then(r => r.json()).then(d => d.leads && setData(d)).catch(e => setErr(e.message));
   }, [api]);
-  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  // Each refresh reads every ad lead from Firestore. Refresh only while the tab is
+  // on screen (a forgotten background tab cost ~88K reads a day), and catch up
+  // right away when it comes back.
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60000);
+    const onShow = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); };
+  }, [load]);
 
   const doImport = async (rows) => {
     setErr(''); setMsg('Importing…');
