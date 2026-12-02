@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const cron = require('node-cron');
+// Last run, duration and errors for every cron job below (read by scripts/sg-health.js).
+require('./lib/jobBeat').install(cron);
 
 const app = express();
 const PORT = process.env.PORT || 3001;
