@@ -193,10 +193,11 @@ async function check(area, fn) {
       else if (rc !== 0) add('warn', 'Other jobs', `${name}: last run exited with code ${rc} (${ago(age)})`);
       else add('ok', 'Other jobs', `${name}: ran ${ago(age)}`);
     }
-    const calls = '/srv/calls/cron.log';
+    // calls-root scan rewrites state.json every run; cron.log only gets errors.
+    const calls = '/srv/calls/state.json';
     if (fs.existsSync(calls)) {
       const age = NOW - fs.statSync(calls).mtimeMs;
-      add(age > 30 * MIN ? 'warn' : 'ok', 'Other jobs', `Work Bot calls sync: last wrote its log ${ago(age)}`);
+      add(age > 30 * MIN ? 'bad' : 'ok', 'Other jobs', `Work Bot calls sync: ran ${ago(age)}`);
     }
   });
 
