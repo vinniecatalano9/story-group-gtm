@@ -5,6 +5,8 @@ const { storeAndMatch, generateDraftForTranscript } = require('../routes/firefli
 // Only auto-draft calls this recent — protects the backlog of old
 // transcripts from getting stale "great talking today" drafts.
 const DRAFT_WINDOW_HOURS = 72;
+// A call still empty after this long never gets text: stop retrying it.
+const EMPTY_GIVE_UP_HOURS = 6;
 
 // CALL_RECAP_EMAIL=<address> emails a recap (summary, action items, draft)
 // for each new RingCentral phone call. CALL_RECAP_ALL=true does it for every call.
@@ -64,7 +66,17 @@ async function processCall(id, { full = null } = {}) {
   try {
     if (wantDraft) {
       full = full || await fireflies.getTranscript(id);
-      const r = await generateDraftForTranscript(full, t.matched_contacts || [], { auto: true });
+      let r;
+      try {
+        r = await generateDraftForTranscript(full, t.matched_contacts || [], { auto: true });
+      } catch (e) {
+        // A call with no words in it (no-show, silent recording) has nothing to
+        // draft from. Fireflies can take a while to fill in a fresh call, so retry
+        // for EMPTY_GIVE_UP_HOURS, then mark it skipped. Before (12/1), these threw
+        // every 15 min until the 72h window closed: 3,000+ log errors.
+        if (!/No transcript content/.test(e.message) || ageHours < EMPTY_GIVE_UP_HOURS) throw e;
+        r = { skipped: 'no transcript text from Fireflies' };
+      }
       if (r.followup_draft) out.drafted = true;
       else if (r.skipped) await transcripts.doc(id).set({ followup_skipped: r.skipped }, { merge: true });
     }
