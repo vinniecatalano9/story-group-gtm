@@ -379,7 +379,11 @@ function nextStep(lead) {
       if (due.getTime() < Date.now() - 2 * 36e5) return { step, skip: 'no-show window passed' };
       return { step, due, ignoreWindow: true };
     }
-    if (step.id === 'email1' || step.immediate) return { step, due: intoWindow(new Date(), tz) };
+    // Email 1 goes out right away at any hour, weekends too (Vincent, 12/2:
+    // evening and weekend leads were waiting 10 to 40 hours for the window).
+    // Every later step, texts included, still waits for the send window.
+    if (step.id === 'email1') return { step, due: new Date(), ignoreWindow: true };
+    if (step.immediate) return { step, due: intoWindow(new Date(), tz) };
     if (step.afterMinutes) {
       const prev = step.after ? copy.stepById(step.after) : steps[steps.indexOf(step) - 1];
       const prevAt = toDate(done[prev.id] && done[prev.id].at) || new Date();
@@ -913,7 +917,7 @@ async function dispatch(id) {
   const step = copy.stepById(a.step);
   const now = new Date();
   const setAt = lead.send_at && toDate(lead.send_at[a.step]);
-  if (!setAt && !step.beforeMeetingMinutes && !step.afterMeetingMinutes && !inWindow(now, lead.tz)) return { status: `waiting: outside ${lead.first_name}'s send window, goes out ${shortDate(intoWindow(now, lead.tz), lead.tz)} after 9:30am their time` };
+  if (!setAt && a.step !== 'email1' && !step.beforeMeetingMinutes && !step.afterMeetingMinutes && !inWindow(now, lead.tz)) return { status: `waiting: outside ${lead.first_name}'s send window, goes out ${shortDate(intoWindow(now, lead.tz), lead.tz)} after 9:30am their time` };
 
   // Times that went stale while the card waited: re-plan on a fresh card. Only
   // the times the message actually offers count (10/30: Email 3 cards went stale
