@@ -1077,6 +1077,24 @@ async function onReply(lead, channel, text, at) {
   ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
 }
 
+// A new message from a lead whose cadence is already paused (they replied
+// before and the talk went on by hand). Log it, book it when it's a clean yes
+// to a time we offered or are holding for them, and always tell Vincent:
+// Bryant's "lets do it thursday at 4pm" was marked read and dropped (12/2).
+async function onLaterReply(lead, channel, text, at) {
+  const how = channel === 'sms' ? 'text' : 'email';
+  await addTimeline(lead.email, timelineEntry('reply', { channel, text: String(text).slice(0, 1500), reply_at: toDate(at) || null }));
+  await saveLead(lead.email, { replied_at: toDate(at) || new Date(), sheet_dirty: true });
+  await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} Replied again by ${how}\n\n${String(text).slice(0, 1500)}`);
+  const booking = await require('./autoBook').handleReply(lead, text);
+  await ping([
+    `💬 <b>${esc(fullName(lead))}</b> replied again by ${how}.`,
+    `\n${esc(String(text).slice(0, 1200))}`,
+    booking ? `\n${booking.line}` : '',
+    booking && /Booked/.test(booking.line) ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
+  ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
+}
+
 // One failed IMAP check is normal (Gmail times out now and then; the next run
 // searches the same window). Six in a row (an hour) means Gmail access is
 // broken, so tell Vincent in Reply Bot once, and again when it recovers.
@@ -1123,6 +1141,7 @@ async function checkReplies() {
       await leadsCol().doc(lead.email).update({ seen_email_ids: FieldValue.arrayUnion(id) });
       if (m.auto) { await addTimeline(lead.email, timelineEntry('note', { text: `Auto-reply (not counted): ${m.subject}` })); continue; }
       if (lead.running) { await onReply(lead, 'email', m.snippet || m.subject, m.date); out.email++; }
+      else if (lead.state === 'replied') { await onLaterReply(lead, 'email', m.snippet || m.subject, m.date); out.email++; }
     }
   }
 
@@ -1161,6 +1180,7 @@ async function checkReplies() {
       await leadsCol().doc(lead.email).update({ seen_sms_ids: FieldValue.arrayUnion(t.id) });
       // A STOP always ends it, even after a pause.
       if (lead.running || rc.isStop(t.text)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
+      else if (lead.state === 'replied') { await onLaterReply(lead, 'sms', t.text, t.at); out.sms++; }
     }
     // Delivery: texts sent in the last 3 days that RingCentral marks failed.
     for (const lead of all.filter(l => l.phone && !l.sms_failed)) {

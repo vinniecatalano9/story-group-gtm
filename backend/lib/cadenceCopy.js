@@ -87,8 +87,7 @@ const TRACKS = {
   ],
   // Meeting yes: booked.
   meeting: [
-    { id: 'meet_confirm', ghlCalendarCovers: true, channel: 'sms', immediate: true, label: 'Booked: confirm text', approved: true,
-      template: "Hey {first}, it's Vincent from Story Group. See you {meeting_day}." },
+    // The confirm text right after booking was dropped (Vincent, 12/2): the invite is enough.
     // The follow-up question text 2 to 3 minutes later was dropped (Vincent, 10/22).
     // Reminders (approved 10/22).
     { id: 'remind24_email', ghlCalendarCovers: true, channel: 'email', beforeMeetingMinutes: 24 * 60, label: '24h reminder (email)', approved: true,

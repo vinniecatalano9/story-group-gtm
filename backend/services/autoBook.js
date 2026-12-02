@@ -64,6 +64,14 @@ async function offeredTimes(lead) {
       seen.set(t.getTime(), { at: t, step: a.step_label, sent_at: toDate(a.sent_at) });
     }
   }
+  // Times held for them from a reply sent by hand (Bryant, 12/2: offered in
+  // Gmail, held, then "lets do it thursday at 4pm" and nothing booked).
+  const holds = await db().collection('slot_holds').where('reply_id', '==', `cadence:${lead.email}`).get().catch(() => ({ docs: [] }));
+  for (const d of holds.docs) {
+    const t = toDate(d.data().start);
+    if (!t || t.getTime() <= now || seen.has(t.getTime())) continue;
+    seen.set(t.getTime(), { at: t, step: 'a reply Vincent sent', sent_at: toDate(d.data().created_at) });
+  }
   return [...seen.values()].sort((x, y) => x.at - y.at);
 }
 
