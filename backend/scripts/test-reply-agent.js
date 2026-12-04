@@ -202,7 +202,7 @@ t('LinkedIn thread maps senders', () => {
 t('video price ask gets the video line with two real times', () => {
   const d = p.decide({ ...base, channel: 'email', thread: [{ from: 'us', text: 'Want the clip?' }, { from: 'them', text: 'what do you charge?' }], cls: cls('cost_question', { offer: 'video' }), reply: reply('what do you charge for that?', { email: 'd@a.com' }) });
   assert.equal(d.action, 'SEND', d.failed.join());
-  assert(d.text.includes('video starts at $10,000') && d.text.includes('Does Thursday, December 3 at 11 AM or 3 PM EST work?') && !d.text.includes('monthly'));
+  assert(d.text.includes('$5,500 a month for clips made from footage you film') && d.text.includes('one time $10,000') && d.text.includes('Does Thursday, December 3 at 11 AM or 3 PM EST work?'));
 });
 t('PR price ask still gets the PR line', () => {
   const d = p.decide({ ...base, cls: cls('cost_question'), reply: reply('Cost?') });

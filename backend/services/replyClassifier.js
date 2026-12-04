@@ -233,11 +233,11 @@ ${videoUrl}
 Message 2: Happy to walk you through how a video like this could bring in new business for ${company || 'you'}. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?
 
 --- VIDEO COST_QUESTION (they ask what video costs; overrides the PR COST_QUESTION line) ---
-Vincent's line, 2026-12-01. One number only: video starts at $10,000. Never mention ad spend, retainers, other packages or any higher number. The only job is the call.
+Vincent's line, 2026-12-04 (Content Kickstart): $5,500 a month for clips made from footage they film, plus the fly-out as a one time $10,000. Never mention ad spend, retainers, other packages or any other number. The only job is the call.
 Email:
-"Fair question ${name}, video starts at $10,000 and we shape it around what you need. The call is where we figure out what fits. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?"
+"Fair question ${name}, it's $5,500 a month for clips made from footage you film, and we can also fly out and film you for a one time $10,000. The call is where we figure out what fits. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?"
 LinkedIn (2 messages):
-Message 1: Fair question ${name}, video starts at $10,000 and we shape it around what you need.
+Message 1: Fair question ${name}, it's $5,500 a month for clips made from footage you film, and we can also fly out and film you for a one time $10,000.
 Message 2: The call is where we figure out what fits. Does ${'[day]'} at ${'[time]'} or ${'[time]'} EST work?
 ` : '';
 
@@ -284,7 +284,7 @@ Match the prospect's message to one of these, prefer the most specific:
 |---|---|
 | interested | "tell me more," "interested," "how can you help," generic positive |
 | cost_question | "how much," "cost," "pricing," "rates" — first time asking |
-| cost_question_repeat | They already got the first price answer (the $10,000 starting point) and are pressing again — they will not book without a number |
+| cost_question_repeat | They already got the first price answer and are pressing again — they will not book without a number |
 | more_info | "how does this work," "what's your process," "walk me through" |
 | send_info | Asks for a deck, one-pager, or case studies by email instead of a call |
 | why_reach_out | "why are you reaching out," "how did you find me" |

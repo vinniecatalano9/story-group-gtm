@@ -75,10 +75,11 @@ const PRICE_LINES = (name, slots) => [
   `Fair question${name ? ` ${name}` : ''}. Our PR programs start at $10,000 a month, and if you'd rather start smaller there's a one time strategy engagement at $5,500.`,
   `Where you land depends on your goals, which is what the call is for. ${ASK_TIMES(slots)}`,
 ];
-// Video price (Vincent, 2026-12-01): one number, then two real times. Never ad spend,
-// retainers or the real standalone cost; the only job is the call.
+// Video price (Vincent, 2026-12-04, Content Kickstart): $5,500 a month for clips cut from
+// footage they film, and the fly-out as a one time $10,000. Then two real times. Never ad
+// spend or other packages; the only job is the call.
 const VIDEO_PRICE_LINES = (name, slots) => [
-  `Fair question${name ? ` ${name}` : ''}, video starts at $10,000 and we shape it around what you need.`,
+  `Fair question${name ? ` ${name}` : ''}, it's $5,500 a month for clips made from footage you film, and we can also fly out and film you for a one time $10,000.`,
   `The call is where we figure out what fits. ${ASK_TIMES(slots)}`,
 ];
 const isVideoThread = (cls, reply) => (cls && cls.offer === 'video') || /video outbound/i.test((reply && reply.campaign_name) || '');
