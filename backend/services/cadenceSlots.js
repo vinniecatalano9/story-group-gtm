@@ -6,7 +6,7 @@
 //   wrsmedia.com calendar, 10/22; add it via CADENCE_CALENDARS). Declined
 //   events are free; all-day events only block when they say OOO, out of
 //   office, vacation, PTO, or holiday.
-// - Today (only for sends before 3pm CT): first open 30 min at least 1 hour
+// - Today (only for sends before 2:30pm CT): first open 30 min at least 1 hour
 //   after the send, ending by 5pm ET.
 // - Otherwise one business day (from tomorrow): first open 30 min 9:30am to
 //   12:30pm ET and first open 30 min 1pm to 4:30pm ET, both on that day.
@@ -22,7 +22,7 @@ const z = require('../lib/zoned');
 const ET = 'America/New_York';
 const SLOT_MIN = 30;
 const LOOKAHEAD_DAYS = 5;
-const TODAY_CUTOFF_CT_HOUR = 15;
+const TODAY_CUTOFF_CT_HOUR = 14.5; // 2:30pm Central (Vincent, 12/4; was 3pm)
 // Offer windows, ET wall-clock hours (Vincent, 12/4: 9:30 to 12:30 and 1 to 4:30; was 10 to 12 and 2 to 5).
 const AM_WIN = [9.5, 12.5];
 const PM_WIN = [13, 16.5];
@@ -124,10 +124,10 @@ async function planOffer({ sendAt = new Date(), key = '' } = {}) {
   const unheld = t => open(t) && !overlaps(t, holds).length;
   const holdAge = t => Math.min(...overlaps(t, holds).map(h => h.created_at.getTime()));
 
-  // Today: only when the send is before 3pm Central (Vincent's day, 10/22);
+  // Today: only when the send is before 2:30pm Central (Vincent, 12/4; was 3pm);
   // then from 1 hour after the send (on the half hour), ending by 5pm ET.
   let todaySlot = null;
-  if (z.isWeekday(today) && z.parts(sendAt, 'America/Chicago').h < TODAY_CUTOFF_CT_HOUR) {
+  if (z.isWeekday(today) && (ct => ct.h + ct.min / 60)(z.parts(sendAt, 'America/Chicago')) < TODAY_CUTOFF_CT_HOUR) {
     const earliest = new Date(Math.ceil((sendAt.getTime() + 60 * 6e4) / (SLOT_MIN * 6e4)) * SLOT_MIN * 6e4);
     todaySlot = candidates(today, 9, 17, earliest).find(unheld) || null;
   }
