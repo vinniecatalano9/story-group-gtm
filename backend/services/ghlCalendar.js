@@ -21,8 +21,8 @@ const ET = 'America/New_York';
 const MEETING_MINUTES = 30;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 // Vincent's most-used times, in the order he reaches for them (same as calendar.js).
-const AM_TIMES = [[11, 0], [11, 30], [10, 30], [10, 0], [12, 0]];
-const PM_TIMES = [[15, 0], [15, 30], [14, 0], [14, 30], [16, 0], [13, 0]];
+const AM_TIMES = [[11, 0], [11, 30], [10, 30], [10, 0], [12, 0], [9, 30]]; // 9:30 to 12:30 and 1 to 4:30 ET (Vincent, 12/4)
+const PM_TIMES = [[15, 0], [15, 30], [14, 0], [14, 30], [16, 0], [13, 0], [13, 30]];
 
 async function call(method, path, body) {
   if (!process.env.GHL_API_KEY) throw new Error('GHL_API_KEY is not set');
