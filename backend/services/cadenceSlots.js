@@ -8,8 +8,8 @@
 //   office, vacation, PTO, or holiday.
 // - Today (only for sends before 3pm CT): first open 30 min at least 1 hour
 //   after the send, ending by 5pm ET.
-// - Otherwise one business day (from tomorrow): first open 30 min 10am to
-//   12pm ET and first open 30 min 2pm to 5pm ET, both on that day.
+// - Otherwise one business day (from tomorrow): first open 30 min 9:30am to
+//   12:30pm ET and first open 30 min 1pm to 5pm ET, both on that day.
 // - Every offered time is held in slot_holds so no other lead (or LinkedIn
 //   reply offer) gets it. A window that's full or held rolls to the next
 //   business day. A held time is offered again only once every open slot in
@@ -23,6 +23,9 @@ const ET = 'America/New_York';
 const SLOT_MIN = 30;
 const LOOKAHEAD_DAYS = 5;
 const TODAY_CUTOFF_CT_HOUR = 15;
+// Offer windows, ET wall-clock hours (Vincent, 12/4: 9:30 to 12:30 and 1 to 5; was 10 to 12 and 2 to 5).
+const AM_WIN = [9.5, 12.5];
+const PM_WIN = [13, 17];
 const CALENDARS = () => (process.env.CADENCE_CALENDARS || 'vincent@storygroup.io').split(',').map(s => s.trim()).filter(Boolean);
 const OOO = /\b(OOO|out of (the )?office|vacation|PTO|holiday)\b/i;
 
@@ -90,8 +93,9 @@ const overlaps = (s, list) => list.filter(b => s < b.end && new Date(s.getTime()
 /** 30-minute starts on an ET day between two wall-clock hours. */
 function candidates(day, fromHour, toHour, notBefore) {
   const out = [];
-  const end = z.instant(ET, day.y, day.m, day.d, toHour);
-  for (let t = z.instant(ET, day.y, day.m, day.d, fromHour); t.getTime() + SLOT_MIN * 6e4 <= end.getTime(); t = new Date(t.getTime() + SLOT_MIN * 6e4)) {
+  const at = h => z.instant(ET, day.y, day.m, day.d, Math.floor(h), Math.round((h % 1) * 60));
+  const end = at(toHour);
+  for (let t = at(fromHour); t.getTime() + SLOT_MIN * 6e4 <= end.getTime(); t = new Date(t.getTime() + SLOT_MIN * 6e4)) {
     if (!notBefore || t >= notBefore) out.push(t);
   }
   return out;
@@ -100,7 +104,7 @@ function candidates(day, fromHour, toHour, notBefore) {
 /**
  * Plan the times one lead is offered. Read-only: call holdOffer() to keep them.
  * Vincent's format (10/22): a call today if there's room, else ONE business
- * day with a morning time (10 to 12 ET) and an afternoon time (2 to 5 ET).
+ * day with a morning time (9:30 to 12:30 ET) and an afternoon time (1 to 5 ET).
  * @param sendAt  when the message goes out
  * @param key     this lead's hold key; its own holds don't block it
  * @returns { today, day, am, pm } (Dates or null), and calendar notes
@@ -133,13 +137,13 @@ async function planOffer({ sendAt = new Date(), key = '' } = {}) {
   // offered again, the oldest hold first.
   let pick = null;
   for (const day of bizDays) {
-    const am = candidates(day, 10, 12).find(unheld);
-    const pm = candidates(day, 14, 17).find(unheld);
+    const am = candidates(day, ...AM_WIN).find(unheld);
+    const pm = candidates(day, ...PM_WIN).find(unheld);
     if (am && pm) { pick = { day, am, pm }; break; }
   }
   if (!pick) {
     const oldest = list => list.filter(open).sort((x, y) => holdAge(x) - holdAge(y))[0] || null;
-    const options = bizDays.map(day => ({ day, am: oldest(candidates(day, 10, 12)), pm: oldest(candidates(day, 14, 17)) }));
+    const options = bizDays.map(day => ({ day, am: oldest(candidates(day, ...AM_WIN)), pm: oldest(candidates(day, ...PM_WIN)) }));
     pick = options.find(o => o.am && o.pm) || options.find(o => o.am || o.pm) || null;
   }
   return {
@@ -227,8 +231,8 @@ async function releaseHoldsExcept(key, keep = []) {
 }
 
 /**
- * Vincent's own view (10/22): every 30 min in the cadence's windows (10 to 12
- * and 2 to 5 ET) from today through the next `days` business days, split into
+ * Vincent's own view (10/22): every 30 min in the cadence's windows (9:30 to 12:30
+ * and 1 to 5 ET) from today through the next `days` business days, split into
  * open (free on the calendar, offered to no one) and promised (held for a
  * lead or a LinkedIn reply). Times and lead names only, never event titles:
  * the dashboard and the cadence API have no login yet.
@@ -254,7 +258,7 @@ async function openTimes({ days = LOOKAHEAD_DAYS } = {}) {
 
   const out = { days: [], promised: [], unreadable: unreadable.map(u => u.id), as_of: now };
   for (const day of list) {
-    const slots = [...candidates(day, 10, 12), ...candidates(day, 14, 17)].filter(t => t > now);
+    const slots = [...candidates(day, ...AM_WIN), ...candidates(day, ...PM_WIN)].filter(t => t > now);
     const open = [];
     for (const t of slots) {
       const held = overlaps(t, holds);

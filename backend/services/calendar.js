@@ -238,8 +238,9 @@ const PEOPLE = () => ({
   aaron: process.env.CALENDAR_ID_AARON,
 });
 // His most-used times, in the order he reaches for them.
-const AM_TIMES = [[11, 0], [11, 30], [10, 30], [10, 0], [12, 0]];
-const PM_TIMES = [[15, 0], [15, 30], [14, 0], [14, 30], [16, 0], [13, 0]];
+// Windows 9:30 to 12:30 and 1 to 5 ET (Vincent, 12/4), favorite times first.
+const AM_TIMES = [[11, 0], [11, 30], [10, 30], [10, 0], [12, 0], [9, 30]];
+const PM_TIMES = [[15, 0], [15, 30], [14, 0], [14, 30], [16, 0], [13, 0], [13, 30], [16, 30]];
 const MEETING_MINUTES = 30;
 
 function etParts(date) {
