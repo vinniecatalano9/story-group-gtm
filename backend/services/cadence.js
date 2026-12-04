@@ -339,6 +339,10 @@ async function setOutcome(email, outcome, { meeting_at, source = '', note = '' }
   if (['meeting', 'not_interested', 'not_qualified', 'stop'].includes(outcome)) await slots.releaseHolds(holdKey(lead.email));
   await addTimeline(lead.email, timelineEntry('outcome', { outcome, text: o.label + (meetingAt ? `, meeting ${patch.meeting_label}` : '') + (source ? ` (${source})` : '') }));
   await logToNutshell(lead, `${today(lead.tz)} Outcome: ${o.label}${meetingAt ? `, meeting ${patch.meeting_label}` : ''}.${source ? ` (${source})` : ''}${note ? `\n\n${note}` : ''}`, { outcome });
+  // Michelle's handed-over leads (12/4): she gets the invite and joins if she's free.
+  if (outcome === 'meeting' && lead.opener === 'sg') {
+    await ping(`📅 <b>${esc(fullName(lead))}</b> booked ${esc(patch.meeting_label || '')}. This is one of Dr. Brown's leads: add her to the invite.`).catch(e => console.warn('[cadence] invite reminder:', e.message));
+  }
   return refreshNext(lead.email);
 }
 
