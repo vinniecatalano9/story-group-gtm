@@ -154,7 +154,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /**
  * The day OR the date, never both (Vincent, 10/22): "Friday" within the next
- * 7 days, "October 30" beyond that, "today" for today.
+ * 7 days ("next Wednesday" when that weekday already passed this week), "October 30" beyond that, "today" for today.
  */
 function dayLabel(t, ref = new Date(), tz = ET) {
   if (!t) return null;
@@ -162,7 +162,13 @@ function dayLabel(t, ref = new Date(), tz = ET) {
   const r = z.parts(ref, tz);
   const diff = Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(r.y, r.m - 1, r.d)) / 864e5);
   if (diff === 0) return 'today';
-  return diff > 0 && diff < 7 ? z.DOW[p.dow] : `${MONTHS[p.m - 1]} ${p.d}`;
+  if (diff > 0 && diff < 7) {
+    // A Tuesday to Friday that already passed this week reads as the past day
+    // ("Wednesday" sent on a Thursday), so say "next Wednesday" (Vincent, 12/4).
+    // Monday stays plain: "Monday" on a Thursday or Friday reads as the coming one.
+    return p.dow >= 2 && p.dow < r.dow && r.dow <= 5 ? `next ${z.DOW[p.dow]}` : z.DOW[p.dow];
+  }
+  return `${MONTHS[p.m - 1]} ${p.d}`;
 }
 
 /** "Friday at 10:00am" / "October 30 at 2:00pm" (meeting labels and such). */

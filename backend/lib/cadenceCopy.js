@@ -93,12 +93,12 @@ const TRACKS = {
     { id: 'remind24_email', ghlCalendarCovers: true, channel: 'email', beforeMeetingMinutes: 24 * 60, label: '24h reminder (email)', approved: true,
       subject: 'Tomorrow at {meeting_time} ET',
       template: 'Hey {first},\n\nLooking forward to our call tomorrow at {meeting_time} ET. Still good for you?\n\nBest,\nVincent' },
-    { id: 'remind24_text', ghlCalendarCovers: true, channel: 'sms', beforeMeetingMinutes: 24 * 60 - 5, label: '24h reminder (text)', approved: true,
-      template: "Hey {first}, it's Vincent from Story Group. Still good for tomorrow at {meeting_time} ET?" },
+    // 24h reminder text dropped (Vincent, 12/4): email at 24h, email + text at 1h.
     { id: 'remind1_email', ghlCalendarCovers: true, channel: 'email', beforeMeetingMinutes: 60, label: '1h reminder (email)', approved: true,
       template: 'Hey {first}, talking at {meeting_time} ET. Still good?\n\nBest,\nVincent' },
     { id: 'remind1_text', ghlCalendarCovers: true, channel: 'sms', beforeMeetingMinutes: 55, label: '1h reminder (text)', approved: true,
-      template: 'Hey {first}, talking at {meeting_time} ET. Still good?' },
+      // Reworded (Vincent, 12/4): a plain reminder, not the same words as the 1h email.
+      template: 'Hey {first}, just a reminder of our call in an hour at {meeting_time} ET. Talk soon!' },
     // No call 15 minutes after the start (or Vincent marks a no-show). Always a
     // Telegram card, even in live mode, until Vincent says how calls happen.
     // No call 15 minutes after the start (or Vincent marks a no-show).

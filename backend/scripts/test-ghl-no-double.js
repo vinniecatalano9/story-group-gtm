@@ -15,7 +15,7 @@ const base = { running: true, track: 'meeting', tz: 'America/New_York', email: '
 
 let n = nextStep({ ...base, meeting_source: '' });
 ok(n && n.step.id === 'meet_confirm' && n.skip === 'GHL calendar sends this', 'manual booking: confirm text skipped');
-const allSkipped = { meet_confirm: 1, remind24_email: 1, remind24_text: 1, remind1_email: 1, remind1_text: 1 };
+const allSkipped = { meet_confirm: 1, remind24_email: 1, remind1_email: 1, remind1_text: 1 };
 n = nextStep({ ...base, meeting_source: null, steps_done: allSkipped });
 ok(n && n.step.id === 'noshow' && !n.skip, 'no-show text still runs');
 n = nextStep({ ...base, meeting_source: 'auto-booked from email reply' });
