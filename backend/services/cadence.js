@@ -225,7 +225,9 @@ async function startLead(email) {
     day1: null, steps_done: {}, thread: null, offer: null, blocked_reason: null, pending_approval: null, sheet_dirty: true,
   });
   await addTimeline(lead.email, timelineEntry('outcome', { text: 'Tagged: cadence started' }));
-  await logToNutshell(lead, `${today(lead.tz)} Ad lead cadence started ("Become Impossible to Ignore" form lead).`);
+  await logToNutshell(lead, lead.opener === 'sg'
+    ? `${today(lead.tz)} Cadence started (Michelle's lead, backlog queue).`
+    : `${today(lead.tz)} Ad lead cadence started ("Become Impossible to Ignore" form lead).`);
   return refreshNext(lead.email);
 }
 
@@ -1633,6 +1635,8 @@ async function tick() {
     for (const lead of all.filter(l => l.running && !l.pending_approval)) {
       await queueDue(lead.email, out);
     }
+    // After the running leads, so a new lead's Email 1 is already in line and the backlog waits.
+    out.backlog = await require('./cadenceBacklog').releaseNext({ startLead, queueDue, out }).catch(e => ({ error: e.message }));
     for (const lead of all.filter(l => l.state === 'done' && !l.closed_no_response)) {
       if (await closeNoResponse(lead)) (out.closed = out.closed || []).push(lead.email);
     }

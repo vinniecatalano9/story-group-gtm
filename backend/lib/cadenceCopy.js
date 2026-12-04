@@ -28,8 +28,14 @@ const OPENERS = [
   { email: `Thanks for reaching out through our ${AD} ad.`, text: `the ${AD} ad you responded to` },
 ];
 
+// Backlog leads (Michelle's GHL leads, 12/4): website form or social DM, any ad,
+// so the copy names no ad and no form (Vincent: "reaching out to Story Group").
+const SG_OPENER = { email: 'Thanks for reaching out to Story Group.', text: 'your note to Story Group' };
+const isSg = lead => lead && lead.opener === 'sg';
+
 /** The opener pair this lead's Email 1 used (the live one if it hasn't gone yet). */
 function openerFor(lead) {
+  if (isSg(lead)) return SG_OPENER;
   const sent = String(lead.email1_text || '');
   if (!sent) return OPENERS[0];
   // Sent before we stored the text: those all used the original "ad" line.
@@ -187,7 +193,7 @@ function render(template, lead, times = {}, meeting = {}) {
   const vars = {
     first: capFirst(String(lead.greet_name || lead.first_name || '').trim()),
     frustration_line: frustrationLine(lead.frustration) || situationLine(lead.form && lead.form.situation),
-    opener: OPENERS[0].email,
+    opener: isSg(lead) ? SG_OPENER.email : OPENERS[0].email,
     email_ref: openerFor(lead).text,
     // Role wording (plan section 4): marketing leaders get team / company.
     work_phrase: /marketing/i.test(lead.role || '') ? 'you and your team are working' : "you're working",
@@ -206,11 +212,14 @@ function render(template, lead, times = {}, meeting = {}) {
     return vars[k];
   });
   if (missing) return null;
-  return out.replace(/ {2,}/g, ' ').replace(/ \./g, '.').trim();
+  let text = out;
+  // Email 3 (and any saved edit of it) names the Facebook / Instagram form: not for backlog leads.
+  if (isSg(lead)) text = text.replace(/You filled out our (?:"[^"]*" )?form on Facebook or Instagram/g, 'You reached out to Story Group');
+  return text.replace(/ {2,}/g, ' ').replace(/ \./g, '.').trim();
 }
 
 // Texts go to the lead's phone; the greeting name override is for email only.
 const renderFor = (step, template, lead, times, meeting) =>
   render(template, step.channel === 'sms' ? { ...lead, greet_name: lead.sms_name || '' } : lead, times, meeting);
 
-module.exports = { SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };
+module.exports = { SG_OPENER, SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };
