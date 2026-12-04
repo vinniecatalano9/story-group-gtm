@@ -92,8 +92,19 @@ function label(t) {
  * 2 hours apart on the earliest day beat a later day. Holidays skipped.
  * @returns {{day, time1, time2, starts, people, unreadable, source}} day null when nothing fits.
  */
-async function findSlots({ startInDays = START_IN_DAYS(), searchDays = 6, now = new Date(), forReplyId = null } = {}) {
+// Same day only for morning replies (Vincent, 12/4): a reply before 11am
+// Central on a weekday can get today's times, at least 1 hour out.
+const SAME_DAY_BEFORE_CT_HOUR = 11;
+const SAME_DAY_MIN_LEAD_MIN = 60;
+function morningReply(now) {
+  const ct = z.parts(now, 'America/Chicago');
+  return ct.dow >= 1 && ct.dow <= 5 && ct.h < SAME_DAY_BEFORE_CT_HOUR;
+}
+
+async function findSlots({ startInDays = null, searchDays = 6, now = new Date(), forReplyId = null } = {}) {
+  if (startInDays == null) startInDays = morningReply(now) ? 0 : START_IN_DAYS();
   const t = z.parts(now, ET);
+  const earliest = new Date(now.getTime() + SAME_DAY_MIN_LEAD_MIN * 60000);
   const days = [];
   for (let i = startInDays; days.length < searchDays && i < startInDays + 14; i++) {
     const day = z.addDays(t, i);
@@ -113,7 +124,7 @@ async function findSlots({ startInDays = START_IN_DAYS(), searchDays = 6, now = 
   const freeSet = new Set(free.map(d => d.getTime()));
   const holds = await activeHolds(forReplyId);
   const ok = start => {
-    if (!freeSet.has(start.getTime())) return false;
+    if (start < earliest || !freeSet.has(start.getTime())) return false;
     const end = new Date(start.getTime() + MEETING_MINUTES * 60000);
     return !holds.some(h => start < h.end && end > h.start);
   };
