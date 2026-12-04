@@ -28,9 +28,9 @@ router.post('/', async (req, res) => {
     const email = raw.email || raw.lead_email;
     const reply_text = raw.reply_text;
     const campaign_id = raw.campaign_id;
-    const first_name = raw.first_name;
-    const last_name = raw.last_name;
-    const company_name = raw.company_name;
+    const first_name = raw.first_name || raw.firstName;
+    const last_name = raw.last_name || raw.lastName;
+    const company_name = raw.company_name || raw.companyName;
     const email_uuid = raw.email_uuid || raw.email_id || raw.id || null;
     const eaccount = raw.eaccount || raw.email_account || null;
 
