@@ -60,7 +60,7 @@ router.post('/', async (req, res) => {
     const classification = await classifyReply({
       channel: 'email',
       email,
-      company: company_name || lead?.company_name,
+      company: company_name || raw.companyName || lead?.company_name,
       replyText: reply_text,
       firstName: first_name || lead?.first_name,
       slots,
