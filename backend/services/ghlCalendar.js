@@ -54,7 +54,7 @@ async function freeStarts(from, to) {
   return out.sort((a, b) => a - b);
 }
 
-const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 24);
+const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 12);
 const START_IN_DAYS = () => Number(process.env.REPLY_START_IN_DAYS || 1);
 
 async function activeHolds(exceptReplyId) {

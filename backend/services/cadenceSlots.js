@@ -9,12 +9,12 @@
 // - Today (only for sends before 3pm CT): first open 30 min at least 1 hour
 //   after the send, ending by 5pm ET.
 // - Otherwise one business day (from tomorrow): first open 30 min 9:30am to
-//   12:30pm ET and first open 30 min 1pm to 5pm ET, both on that day.
+//   12:30pm ET and first open 30 min 1pm to 4:30pm ET, both on that day.
 // - Every offered time is held in slot_holds so no other lead (or LinkedIn
 //   reply offer) gets it. A window that's full or held rolls to the next
 //   business day. A held time is offered again only once every open slot in
 //   the next 5 business days is held, oldest hold first. Holds lapse 24 hours
-//   after the offer (REPLY_HOLD_HOURS, 12/1).
+//   after the offer (REPLY_HOLD_HOURS, 12/1); 12 hours since 12/4 (was 24).
 
 const { google } = require('googleapis');
 const z = require('../lib/zoned');
@@ -23,9 +23,9 @@ const ET = 'America/New_York';
 const SLOT_MIN = 30;
 const LOOKAHEAD_DAYS = 5;
 const TODAY_CUTOFF_CT_HOUR = 15;
-// Offer windows, ET wall-clock hours (Vincent, 12/4: 9:30 to 12:30 and 1 to 5; was 10 to 12 and 2 to 5).
+// Offer windows, ET wall-clock hours (Vincent, 12/4: 9:30 to 12:30 and 1 to 4:30; was 10 to 12 and 2 to 5).
 const AM_WIN = [9.5, 12.5];
-const PM_WIN = [13, 17];
+const PM_WIN = [13, 16.5];
 const CALENDARS = () => (process.env.CADENCE_CALENDARS || 'vincent@storygroup.io').split(',').map(s => s.trim()).filter(Boolean);
 const OOO = /\b(OOO|out of (the )?office|vacation|PTO|holiday)\b/i;
 
@@ -76,7 +76,7 @@ const toDate = v => (v && v.toDate ? v.toDate() : new Date(v));
 // offers to leads who never answered were pushing every new lead's times a week
 // out (Kenneth got 12/8 on 12/1). Same rule as the reply bot (ghlCalendar.js).
 // A late yes to a lapsed time still books if the calendar is free.
-const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 24);
+const HOLD_HOURS = () => Number(process.env.REPLY_HOLD_HOURS || 12);
 const freshHold = h => !h.created_at || Date.now() - toDate(h.created_at).getTime() < HOLD_HOURS() * 36e5;
 
 /** Every hold that hasn't passed or lapsed: { start, end, key, created_at }. */
@@ -104,7 +104,7 @@ function candidates(day, fromHour, toHour, notBefore) {
 /**
  * Plan the times one lead is offered. Read-only: call holdOffer() to keep them.
  * Vincent's format (10/22): a call today if there's room, else ONE business
- * day with a morning time (9:30 to 12:30 ET) and an afternoon time (1 to 5 ET).
+ * day with a morning time (9:30 to 12:30 ET) and an afternoon time (1 to 4:30 ET).
  * @param sendAt  when the message goes out
  * @param key     this lead's hold key; its own holds don't block it
  * @returns { today, day, am, pm } (Dates or null), and calendar notes
@@ -232,7 +232,7 @@ async function releaseHoldsExcept(key, keep = []) {
 
 /**
  * Vincent's own view (10/22): every 30 min in the cadence's windows (9:30 to 12:30
- * and 1 to 5 ET) from today through the next `days` business days, split into
+ * and 1 to 4:30 ET) from today through the next `days` business days, split into
  * open (free on the calendar, offered to no one) and promised (held for a
  * lead or a LinkedIn reply). Times and lead names only, never event titles:
  * the dashboard and the cadence API have no login yet.
