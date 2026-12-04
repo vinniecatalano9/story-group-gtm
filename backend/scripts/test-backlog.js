@@ -20,6 +20,8 @@ const leads = [
 const on = { enabled: true };
 ok(pick({ leads, cards: [], meta: {}, inWindow: open }).why === 'off', 'off until enabled');
 ok(pick({ leads, cards: [], meta: on, inWindow: open }).lead.email === 'new@x.com', 'newest first');
+ok(/starts/.test(pick({ leads, cards: [], meta: { enabled: true, start_after: new Date(Date.now() + 864e5) }, inWindow: open }).why), 'waits for start_after');
+ok(pick({ leads, cards: [], meta: { enabled: true, start_after: new Date(Date.now() - 6e4) }, inWindow: open }).lead, 'goes once start_after passes');
 ok(/started/.test(pick({ leads, cards: [], meta: { enabled: true, days: { [dayKey()]: 20 } }, inWindow: open }).why), 'stops at 20 a day');
 ok(pick({ leads, cards: [], meta: { enabled: true, days: { [dayKey()]: 19 } }, inWindow: open }).lead, '19 started: one more goes');
 ok(/in line/.test(pick({ leads, cards: [{ step: 'email1', status: 'approved' }], meta: on, inWindow: open }).why), "waits while a new lead's Email 1 is in line");

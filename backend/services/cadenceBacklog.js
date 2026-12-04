@@ -5,7 +5,8 @@
 // new leads to the back of the Email 1 line. So they sit in ad_leads with
 // state 'backlog' (running false: the tick and dispatcher never touch them),
 // and every tick this starts at most one, only when:
-//   - the queue is switched on (cadence_meta/backlog.enabled, set by hand),
+//   - the queue is switched on (cadence_meta/backlog.enabled, set by hand) and
+//     start_after (optional) has passed,
 //   - fewer than per_day (default 20) have started today (Central date),
 //   - no Email 1 card is waiting (a new lead of Vincent's always goes first),
 //   - it's inside that lead's send window (weekdays from 9:30am their time).
@@ -29,6 +30,8 @@ const dayKey = (t = new Date()) => { const p = z.parts(t, CT); return `${p.y}-${
  */
 function pick({ leads, cards, meta, now = new Date(), inWindow }) {
   if (!meta || meta.enabled !== true) return { why: 'off' };
+  const from = meta.start_after && new Date(meta.start_after.toDate ? meta.start_after.toDate() : meta.start_after);
+  if (from && now < from) return { why: `starts ${from.toISOString()}` };
   const cap = Number(meta.per_day) || PER_DAY;
   const done = (meta.days || {})[dayKey(now)] || 0;
   if (done >= cap) return { why: `today's ${cap} started` };
@@ -80,8 +83,8 @@ async function releaseNext({ startLead, queueDue, out }) {
 }
 
 /** Switch the queue on or off; per_day optional. */
-async function setEnabled(enabled, perDay) {
-  await metaRef().set({ enabled: !!enabled, ...(perDay ? { per_day: Number(perDay) } : {}), changed_at: new Date() }, { merge: true });
+async function setEnabled(enabled, perDay, startAfter) {
+  await metaRef().set({ enabled: !!enabled, ...(perDay ? { per_day: Number(perDay) } : {}), ...(startAfter ? { start_after: new Date(startAfter) } : {}), changed_at: new Date() }, { merge: true });
 }
 
 module.exports = { pick, releaseNext, setEnabled, dayKey, PER_DAY };
