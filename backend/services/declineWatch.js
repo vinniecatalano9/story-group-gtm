@@ -56,20 +56,27 @@ function checkInSms(lead, ask) {
   return `Hey${first}, saw the time we had doesn't work on your end. No problem. ${ask}`;
 }
 
-/** Two open times in the lead's zone, never the slot they just declined. */
+/**
+ * Up to two open times in the lead's zone, on the first business day after the
+ * day they said no to. Any time that is free and promised to no one counts
+ * (the cadence's "one morning, one afternoon" rule pushed Kathy a week out
+ * when every morning was held, 12/7).
+ */
 async function planAsk(lead, event) {
-  const cadenceKey = `cadence:${lead.email}`;
-  let offer = await slots.planOffer({ key: cadenceKey }).catch(() => null);
-  // Not the day they just said no to: plan from that call's start, which gives the next business day.
-  const dayOf = t => z.dayKey(z.parts(toDate(t), 'America/New_York'));
-  const first = offer && (offer.am || offer.pm);
-  if (first && dayOf(first) === dayOf(event.start)) offer = await slots.planOffer({ sendAt: new Date(event.start), key: cadenceKey }).catch(() => null);
-  const s = new Date(event.start).getTime();
-  const e = event.end ? new Date(event.end).getTime() : s + 30 * 6e4;
-  const clear = t => (t && !(toDate(t).getTime() < e && toDate(t).getTime() + 30 * 6e4 > s) ? toDate(t) : null);
-  const kept = offer ? { day: offer.day, am: clear(offer.am), pm: clear(offer.pm), today: null } : null;
-  const labels = kept && (kept.am || kept.pm) ? slots.labels(kept, new Date(), z.leadTz(lead)) : null;
-  return { ask: require('./cadenceTriage').timesAsk(labels), offer: kept, times: kept ? [kept.am, kept.pm].filter(Boolean) : [] };
+  const ET = 'America/New_York';
+  const declinedDay = z.dayKey(z.parts(new Date(event.start), ET));
+  const open = await slots.openTimes({ days: 6 }).catch(() => null);
+  const day = open && open.days.find(d => d.date > declinedDay && d.open.length);
+  let times = [];
+  if (day) {
+    const first = day.open[0];
+    // A second option at least an hour later when there is one, else the next open time.
+    const second = day.open.find(t => t - first >= 60 * 6e4) || day.open[1] || null;
+    times = [first, second].filter(Boolean);
+  }
+  const offer = times.length ? { day: times[0], am: times[0], pm: times[1] || null, today: null } : null;
+  const labels = offer ? slots.labels(offer, new Date(), z.leadTz(lead)) : null;
+  return { ask: require('./cadenceTriage').timesAsk(labels), offer, times };
 }
 
 /**
