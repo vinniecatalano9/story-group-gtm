@@ -59,7 +59,11 @@ function checkInSms(lead, ask) {
 /** Two open times in the lead's zone, never the slot they just declined. */
 async function planAsk(lead, event) {
   const cadenceKey = `cadence:${lead.email}`;
-  const offer = await slots.planOffer({ key: cadenceKey }).catch(() => null);
+  let offer = await slots.planOffer({ key: cadenceKey }).catch(() => null);
+  // Not the day they just said no to: plan from that call's start, which gives the next business day.
+  const dayOf = t => z.dayKey(z.parts(toDate(t), 'America/New_York'));
+  const first = offer && (offer.am || offer.pm);
+  if (first && dayOf(first) === dayOf(event.start)) offer = await slots.planOffer({ sendAt: new Date(event.start), key: cadenceKey }).catch(() => null);
   const s = new Date(event.start).getTime();
   const e = event.end ? new Date(event.end).getTime() : s + 30 * 6e4;
   const clear = t => (t && !(toDate(t).getTime() < e && toDate(t).getTime() + 30 * 6e4 > s) ? toDate(t) : null);
