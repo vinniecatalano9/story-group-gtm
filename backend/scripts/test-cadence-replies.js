@@ -74,6 +74,10 @@ ok(autoBook.ownTimeBlocker(new Date('2026-12-12T17:00:00Z'), sun) === 'not a bus
 const c = cadence.confirmText({ first_name: 'Ana' }, new Date('2026-12-08T20:30:00Z'), 'ana@x.com');
 ok(c.startsWith('Hey Ana,') && c.includes('Tuesday, December 8 at 3:30pm ET') && c.includes('Google Meet') && c.endsWith('Best,\nVincent') && !/[–—]/.test(c), 'confirm email names the day, time, invite; signed Vincent');
 ok(cadence.confirmText({ first_name: 'x' }, new Date('2026-12-08T20:30:00Z'), null).startsWith('Hello,'), 'confirm: name in doubt gets Hello');
+const cs = cadence.confirmSms({ first_name: 'Ana' }, new Date('2026-12-08T20:30:00Z'), 'ana@x.com');
+console.log('  sms confirm:', cs);
+ok(cs.includes('Tuesday, December 8 at 3:30pm ET') && cs.startsWith('Perfect Ana,') && !/[—–]| - /.test(cs), 'sms confirm: day, time, name, no dashes');
+ok(cadence.confirmSms({ first_name: 'x' }, new Date('2026-12-08T20:30:00Z'), null).startsWith("Perfect, you're"), 'sms confirm: name in doubt drops the name');
 
 console.log(fail ? `\n${fail} FAILED` : '\nall passed');
 process.exit(fail ? 1 : 0);

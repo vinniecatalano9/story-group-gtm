@@ -1093,13 +1093,43 @@ function confirmText(lead, at, invited) {
   return `${hello}\n\nPerfect, you're all set for ${longWhen(at)} ET.${invited ? ' The calendar invite with the Google Meet link is in your inbox.' : " I'll give you a call then."}\n\nBest,\nVincent`;
 }
 
+// Text version of the confirm (Vincent, 12/6: yes to a confirm text after a text booking).
+function confirmSms(lead, at, invited) {
+  const first = copy.nameInDoubt(lead) ? '' : ` ${String(lead.greet_name || lead.first_name || '').trim()}`;
+  return `Perfect${first}, you're all set for ${longWhen(at)} ET.${invited ? ' The invite with the Google Meet link is in your email.' : " I'll give you a call then."} Talk soon!`;
+}
+
+/** Send one text to the lead now. CADENCE_REPLY_TEST_SMS sends it to that number instead; "dry" logs it and sends nothing. */
+async function sendThreadText(lead, { text, step = 'reply' }) {
+  const testTo = process.env.CADENCE_REPLY_TEST_SMS;
+  if (testTo === 'dry') { console.log(`[cadence] DRY text to ${lead.phone}: ${text}`); return null; }
+  const rc = require('./ringcentral');
+  const r = await rc.sendSms(testTo || lead.phone, testTo ? `[TEST for ${lead.phone}] ${text}` : text);
+  if (!r) throw new Error('RingCentral SMS not set up');
+  if (rc.FAILED_STATUSES.includes(r.messageStatus)) throw new Error(`RingCentral: text ${r.messageStatus}`);
+  if (testTo) return null;
+  await addTimeline(lead.email, timelineEntry('sent', { step, channel: 'sms', text }));
+  await logToNutshell(lead, `${shortDate(new Date(), lead.tz)} Booking confirm sent (text)\n\n${text}`, { contacted: true });
+  return String(r.id);
+}
+
 /** After a reply: confirm a booking it made, or hold a draft for Vincent. Returns lines for the card. */
 async function followThrough(lead, channel, text, booking, replyId) {
   if (booking && booking.booked) {
-    // Email replies get the confirm in their thread. Text replies get the
-    // invite only (Vincent, 12/2: no confirm text after booking).
-    if (channel !== 'email' || !realEmail(lead) || !canEmail(lead)) return '';
+    // Email replies get the confirm in their thread; text replies get a
+    // confirm text (Vincent, 12/6, replacing his 12/2 invite-only rule).
     const fresh = await getLead(lead.email);
+    if (channel === 'sms') {
+      if (!canText(fresh)) return '';
+      try {
+        await sendThreadText(fresh, { text: confirmSms(fresh, booking.at, booking.invited), step: 'confirm' });
+        const t = process.env.CADENCE_REPLY_TEST_SMS;
+        return `💬 Confirm text sent${t ? ` (TEST: ${t === 'dry' ? 'dry run, nothing sent' : `went to ${esc(t)}`})` : ''}.`;
+      } catch (e) {
+        return `⚠️ Booked, but the confirm text failed (${esc(e.message)}). Send them a quick note.`;
+      }
+    }
+    if (channel !== 'email' || !realEmail(lead) || !canEmail(lead)) return '';
     try {
       await sendThreadEmail(fresh, { text: confirmText(fresh, booking.at, booking.invited), step: 'confirm', inReplyTo: replyId });
       return `✉️ Confirm sent in their email thread${process.env.CADENCE_REPLY_TEST_TO ? ` (TEST: went to ${esc(process.env.CADENCE_REPLY_TEST_TO)})` : ''}.`;
@@ -1780,5 +1810,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
-  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, sendThreadEmail,
+  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, sendThreadEmail, sendThreadText,
 };
