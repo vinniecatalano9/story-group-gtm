@@ -55,6 +55,19 @@ ok(pricing.strayAmounts('$10,000 and $5,500').length === 0, 'approved amounts pa
 
 // Follow-up dates
 const now = new Date('2026-12-06T18:00:00Z');
+// Texts read like texts: no greeting, no sign-off (review 12/6).
+d = triage.finishDraft(lead, { category: 'question', draft: 'Hey Amber,\n\nHappy to walk you through it on a call. ' + ask + '\n\nBest,\nVincent' }, ask, { channel: 'sms' });
+ok(!/Best,|Vincent$/.test(d.draft) && d.draft.includes(ask), 'sms draft: sign-off stripped, ask kept');
+d = triage.finishDraft(lead, { category: 'pricing', draft: 'It is $7,000.' }, ask, { channel: 'sms' });
+ok(!/\$7,000|Best,|Hey Amber/.test(d.draft) && /\$10,000/.test(d.draft), 'sms pricing fallback: approved price, no greeting or sign-off');
+// A lead with a call booked is not offered new times.
+const booked = { ...lead, state: 'meeting', meeting_at: new Date(Date.now() + 3 * 864e5) };
+const ml = triage.meetingLabel(booked);
+ok(/^[A-Z][a-z]+ \d{1,2}\/\d{1,2} at \d{1,2}:\d{2}[ap]m$/.test(ml || ''), `meeting label: ${ml}`);
+ok(triage.meetingLabel({ ...lead, state: 'meeting', meeting_at: new Date(Date.now() - 864e5) }) === null, 'past meeting: no label');
+ok(triage.meetingLabel({ ...lead, state: 'replied', meeting_at: new Date(Date.now() + 864e5) }) === null, 'not in meeting state: no label');
+d = triage.finishDraft(booked, { category: 'pricing', draft: 'Sure, it is $7,000 a month.' }, ask, { meeting: ml });
+ok(!d.draft.includes(ask) && /\$10,000/.test(d.draft) && /Best,\nVincent$/.test(d.draft), 'booked lead pricing fallback: no times offered');
 ok(!triage.followUpDate('2027-03-01', now).guessed, 'March: dated task on 2027-03-01');
 ok(triage.followUpDate(null, now).guessed && triage.followUpDate(null, now).at > now, 'no date: 2 weeks out');
 ok(triage.followUpDate('2025-01-01', now).guessed, 'a past date is not trusted');

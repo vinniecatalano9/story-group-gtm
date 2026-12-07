@@ -71,8 +71,17 @@ function followUpDate(s, now = new Date()) {
 function ymd(d) { const p = z.parts(d, ET); return [p.y, p.m, p.d]; }
 
 /** Claude reads the reply: { category, defer_until, emotional, why, draft } or null. */
-async function classify(lead, text, { now = new Date(), lastSent = '', ask = '', proposed = null } = {}) {
+async function classify(lead, text, { now = new Date(), lastSent = '', ask = '', proposed = null, channel = 'email', meeting = null } = {}) {
   const p = z.parts(now, ET);
+  const sms = channel === 'sms';
+  // Shape of the draft: an email (greeting, sign-off) or a text (one or two sentences, neither).
+  const shape = sms
+    ? `- This is a text message, so write a text back: one or two short sentences, under 300 characters, no greeting and no sign-off.`
+    : `- Start with "${greeting(lead)}" then a blank line. End with a blank line, then "Best," and "Vincent" on its own line.`;
+  // Next step: a call is already booked, or a call is what we're after.
+  const next = meeting
+    ? `- A call is already booked for ${meeting} ET. Don't offer times or ask for a call. Answer what they asked; if it needs a longer answer, say you'll cover it on the call.`
+    : `- If a call is the next step, end the body with this exact question: ${ask}`;
   const prompt = `You help Vincent Catalano (VP of Growth, Story Group, a strategic communications and growth firm) answer replies from inbound leads who asked Story Group to reach out. Read the lead's reply, sort it, and draft Vincent's answer for him to approve. Nothing you write is sent without him.
 
 Today is ${z.DOW[p.dow]}, ${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}, ${z.clock(now, ET)} Eastern.
@@ -101,10 +110,10 @@ defer_until: whenever they ask to talk or hear back later, whatever the category
 emotional: true if they sound upset, stressed, grieving, angry, or share something personal.
 
 draft: Vincent's reply.
-- Start with "${greeting(lead)}" then a blank line. End with a blank line, then "Best," and "Vincent" on its own line.
-- Two to four short sentences. Plain words, casual, like a real person typed it. No hype, no filler.
+${shape}
+- ${sms ? 'Plain words' : 'Two to four short sentences. Plain words'}, casual, like a real person typed it. No hype, no filler.
 - Never write a price, fee, rate, package or program name (no "Kickstart", "Visibility", "Influence", "Command", "Authority") or any dollar figure. If they ask about price, write only "[PRICE]" on its own line where the price goes. Code replaces it with exactly this, so frame it to fit: "${pricing.prLine('').replace(/^Fair question\. /, '')} ${pricing.prFollow}"
-- If a call is the next step, end the body with this exact question: ${ask}
+${next}
 - If they ask to talk later (any category): say you'll reach back out then (name the time they gave). No call times. No question needed.
 - For "not_interested": thank them, wish them well, leave the door open. No question.
 - Never use dashes (no em dash, en dash, or spaced hyphen). Never apologize for a slow reply. No links. Don't invent facts about Story Group, results, or clients. Answer only what they asked; if you can't answer from what's here, say you'll cover it on the call.
@@ -122,22 +131,37 @@ Return only JSON: {"category": "...", "defer_until": "YYYY-MM-DD or null", "emot
 }
 
 /** Fill [PRICE] from the approved config and reject any other dollar figure. */
-function finishDraft(lead, c, ask) {
+function finishDraft(lead, c, ask, { channel = 'email', meeting = null } = {}) {
+  const sms = channel === 'sms';
   let draft = tidy(c.draft);
   const notes = [];
+  // A fallback body when the model's draft can't be used (texts: no greeting or sign-off).
+  const wrap = body => (sms ? body : `${greeting(lead)}\n\n${body}${signOff}`);
+  const tail = meeting ? '' : ` ${ask}`;
   if (c.category === 'pricing' || /\[PRICE\]/.test(draft)) {
     const line = `${pricing.prLine('')} ${pricing.prFollow}`.replace(/^Fair question\. /, '');
-    draft = /\[PRICE\]/.test(draft) ? draft.replace(/\[PRICE\]/g, line) : `${greeting(lead)}\n\n${line} ${ask}${signOff}`;
+    draft = /\[PRICE\]/.test(draft) ? draft.replace(/\[PRICE\]/g, line) : wrap(`${line}${tail}`);
     notes.push('price line from config/approved_pricing.json');
   }
   if (/\b(Kickstart|Visibility|Influence|Command|Authority)\b/.test(draft)) notes.push('draft names a package: check it before sending');
   const stray = pricing.strayAmounts(draft);
   if (stray.length) {
     notes.push(`draft had an unapproved price (${stray.join(', ')}), replaced`);
-    draft = `${greeting(lead)}\n\nThanks for the note. Happy to walk through it. ${ask}${signOff}`;
+    draft = wrap(`Thanks for the note. Happy to walk through it${meeting ? ' on our call' : ''}.${tail}`);
   }
-  if (!/\n\nBest,\nVincent$/.test(draft)) draft = `${draft.replace(/\n*(Best,)?\s*Vincent\s*$/, '')}${signOff}`;
+  if (sms) draft = draft.replace(/\n*(Best,)?\s*Vincent\s*$/, '').trim();
+  else if (!/\n\nBest,\nVincent$/.test(draft)) draft = `${draft.replace(/\n*(Best,)?\s*Vincent\s*$/, '')}${signOff}`;
   return { draft, notes };
+}
+
+const toDate = v => (v ? (v.toDate ? v.toDate() : new Date(v)) : null);
+
+/** "Tuesday 12/8 at 3:30pm" when the lead has a call booked that hasn't happened yet, else null. */
+function meetingLabel(lead, now = new Date()) {
+  const at = lead && lead.state === 'meeting' ? toDate(lead.meeting_at) : null;
+  if (!at || isNaN(at) || at <= now) return null;
+  const p = z.parts(at, ET);
+  return `${z.DOW[p.dow]} ${p.m}/${p.d} at ${z.clock(at, ET)}`;
 }
 
 /**
@@ -152,9 +176,10 @@ async function handle(lead, channel, text, { replyId = null, proposed = null } =
     const offer = await slots.planOffer({ key: `cadence:${lead.email}` }).catch(() => null);
     const ask = timesAsk(offer ? slots.labels(offer) : null);
     const lastSent = ((lead.timeline || []).filter(e => e.kind === 'sent').pop() || {}).text || '';
-    const c = await classify(lead, text, { lastSent, ask, proposed });
+    const meeting = meetingLabel(lead);
+    const c = await classify(lead, text, { lastSent, ask, proposed, channel, meeting });
     if (!c) return { line: '✍️ Couldn\'t read this reply for a draft. Answer it yourself.' };
-    const { draft, notes } = finishDraft(lead, c, ask);
+    const { draft, notes } = finishDraft(lead, c, ask, { channel, meeting });
     const long = isLong(text);
 
     // Defer: a dated task, so it comes back on that day.
@@ -206,4 +231,4 @@ async function handle(lead, channel, text, { replyId = null, proposed = null } =
   }
 }
 
-module.exports = { handle, classify, finishDraft, followUpDate, isLong, ownWords, timesAsk, tidy, CATEGORIES };
+module.exports = { handle, classify, finishDraft, meetingLabel, followUpDate, isLong, ownWords, timesAsk, tidy, CATEGORIES };

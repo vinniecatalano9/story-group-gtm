@@ -1120,7 +1120,7 @@ async function followThrough(lead, channel, text, booking, replyId) {
     // confirm text (Vincent, 12/6, replacing his 12/2 invite-only rule).
     const fresh = await getLead(lead.email);
     if (channel === 'sms') {
-      if (!canText(fresh)) return '';
+      if (!canText(fresh)) return `ℹ️ No confirm text sent (${esc(require('./leadForm').textBlock(fresh) || (fresh.sms_failed ? 'texts failed before' : 'texting is off for this lead'))}). They have the invite.`;
       try {
         await sendThreadText(fresh, { text: confirmSms(fresh, booking.at, booking.invited), step: 'confirm' });
         const t = process.env.CADENCE_REPLY_TEST_SMS;
