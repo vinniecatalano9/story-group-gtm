@@ -9,7 +9,8 @@
 //   2. If they emailed or texted around the decline, the reply path already
 //      handled it (move, held draft): nothing is sent here.
 //   3. After DECLINE_WAIT_MIN (10) with nothing from them, they get one short
-//      check-in with two open times in their own zone, in the send window.
+//      check-in by EMAIL (a text only when there is no working email) with two
+//      open times in their own zone, in the send window.
 //      Their answer goes through the normal reply path (a named time moves
 //      the call when AUTOBOOK_AUTO_MOVE=on).
 // One check-in per declined call, ever. Only the cadence's own leads get one;
@@ -45,6 +46,7 @@ function wroteSince(lead, declinedAt) {
 }
 
 // [CLAUDE'S DRAFT, 12/7: wording is Vincent's to change]
+const CHECKIN_SUBJECT = 'New time for our call';
 function checkInEmail(lead, ask) {
   const copy = require('../lib/cadenceCopy');
   const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
@@ -148,13 +150,11 @@ async function checkOne(e, p, { dryRun, now, cadence }) {
   if (lead.state === 'opted_out') { await done('opted_out'); return { status: 'opted_out' }; }
   if (!cadence.inWindow(now, lead.tz || 'America/New_York')) return { status: 'waiting', action: 'outside their send window: the check-in goes when it opens' };
 
-  // Which channel: their email thread, else a text.
-  let channel = cadence.realEmail(lead) && cadence.canEmail(lead) ? 'email' : null;
-  if (channel === 'email' && !dryRun) {
-    const g = await cadence.emailGate(lead.email); // Clearout before any send
-    if (g && (g.stop || g.block)) channel = null;
-    lead = await cadence.getLead(lead.email);
-  }
+  // Always email, never a text first (Vincent, 12/7). The decline came from
+  // that mailbox, which proves it works, so a Clearout catch-all or unknown
+  // doesn't hold this one (Kathy's catch-all address got a text instead).
+  // A text only when the address bounced, is invalid, or there is none.
+  let channel = cadence.realEmail(lead) && !lead.email_bounced && !lead.email_bad ? 'email' : null;
   if (!channel && lead.phone && !lead.email_only && !lead.sms_failed && require('./leadForm').canTextConsent(lead)) channel = 'sms';
 
   const plan = await planAsk(lead, e);
@@ -168,7 +168,8 @@ async function checkOne(e, p, { dryRun, now, cadence }) {
     return { status: channel ? 'drafted' : 'no_channel', text };
   }
 
-  if (channel === 'email') await cadence.sendThreadEmail(lead, { text, step: 'decline_checkin' });
+  // No thread yet (a GHL-booked lead who never got Email 1): a plain subject, not a "Re:".
+  if (channel === 'email') await cadence.sendThreadEmail(lead, { text, step: 'decline_checkin', subject: lead.thread ? null : CHECKIN_SUBJECT });
   else await cadence.sendThreadText(lead, { text, step: 'decline_checkin' });
   if (plan.times.length) await slots.holdOffer(plan.offer, { key: `cadence:${lead.email}`, name: cadence.fullName(lead), only: plan.times }).catch(err => console.warn('[declineWatch] hold failed:', err.message));
   // Email replies are only read for leads the bot has emailed: this counts.

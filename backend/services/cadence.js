@@ -1071,13 +1071,13 @@ async function block(lead, reason) {
 // that address instead of the lead (testing), and makes no GHL task.
 
 /** Send one email in the lead's thread now. Returns the message id, or null in test mode. */
-async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null }) {
+async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null, subject = null }) {
   const testTo = process.env.CADENCE_REPLY_TEST_TO;
   const thread = lead.thread || null;
   const refs = [...((thread && thread.references) || []), ...(inReplyTo ? [inReplyTo] : [])];
   const r = await require('./mailer').sendAsVincent({
     to: testTo || lead.email,
-    subject: `${testTo ? `[TEST for ${lead.email}] ` : ''}${threadReply(lead)}`,
+    subject: `${testTo ? `[TEST for ${lead.email}] ` : ''}${subject || threadReply(lead)}`,
     text, html: await emailHtml(text),
     inReplyTo: inReplyTo || (thread ? thread.first_message_id : undefined),
     references: refs.length ? refs : undefined,
@@ -1085,7 +1085,7 @@ async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null })
   });
   if (!r) throw new Error('SMTP not configured');
   if (testTo) return null;
-  await saveLead(lead.email, { thread: thread ? { ...thread, references: [...refs, r.messageId] } : { first_message_id: r.messageId, references: [r.messageId], subject: copy.SUBJECT } });
+  await saveLead(lead.email, { thread: thread ? { ...thread, references: [...refs, r.messageId] } : { first_message_id: r.messageId, references: [r.messageId], subject: subject || copy.SUBJECT } });
   await addTimeline(lead.email, timelineEntry('sent', { step, channel: 'email', text }));
   await logToNutshell(lead, `${shortDate(new Date(), lead.tz)} ${step === 'confirm' ? 'Booking confirm' : 'Reply'} sent (email)\n\n${text}`, { contacted: true });
   return r.messageId;
