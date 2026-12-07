@@ -63,7 +63,7 @@ ok(!/\$7,000|Best,|Hey Amber/.test(d.draft) && /\$10,000/.test(d.draft), 'sms pr
 // A lead with a call booked is not offered new times.
 const booked = { ...lead, state: 'meeting', meeting_at: new Date(Date.now() + 3 * 864e5) };
 const ml = triage.meetingLabel(booked);
-ok(/^[A-Z][a-z]+ \d{1,2}\/\d{1,2} at \d{1,2}:\d{2}[ap]m$/.test(ml || ''), `meeting label: ${ml}`);
+ok(/^[A-Z][a-z]+ \d{1,2}\/\d{1,2} at \d{1,2}:\d{2}[ap]m ET$/.test(ml || ''), `meeting label: ${ml}`);
 ok(triage.meetingLabel({ ...lead, state: 'meeting', meeting_at: new Date(Date.now() - 864e5) }) === null, 'past meeting: no label');
 ok(triage.meetingLabel({ ...lead, state: 'replied', meeting_at: new Date(Date.now() + 864e5) }) === null, 'not in meeting state: no label');
 d = triage.finishDraft(booked, { category: 'pricing', draft: 'Sure, it is $7,000 a month.' }, ask, { meeting: ml });
@@ -98,6 +98,40 @@ ok(autoBook.ownTimeBlocker(new Date('2026-12-09T23:00:00Z'), sun) === 'outside 9
 ok(autoBook.ownTimeBlocker(new Date('2026-12-09T22:00:00Z'), sun) === null, 'Wed 4pm Central: bookable');
 ok(autoBook.ownTimeBlocker(new Date('2026-12-09T15:00:00Z'), sun) === null, 'Wed 9am Central: bookable');
 ok(autoBook.ownTimeBlocker(new Date('2026-12-12T17:00:00Z'), sun) === 'not a business day', 'Saturday: held');
+
+// The lead's own time zone (Keith Coleman, 12/7: offered "10:30am ET", meant 10:30 Central).
+{
+  const slots = require('../services/cadenceSlots');
+  const zoned = require('../lib/zoned');
+  const ctLead = { first_name: 'Keith', email: 'k2@x.com', tz: 'America/Chicago', source: src('Social DM') };
+  const offer = { day: new Date('2026-12-08T17:00:00Z'), am: new Date('2026-12-08T15:30:00Z'), pm: new Date('2026-12-08T18:00:00Z'), today: null };
+  const ref = new Date('2026-12-07T05:00:00Z');
+  const lct = slots.labels(offer, ref, zoned.leadTz(ctLead));
+  ok(lct.am === '9:30am' && lct.pm === '12:00pm' && lct.zone === 'CT' && lct.day === 'Tuesday', `Central lead: times in Central (${lct.day} ${lct.am} / ${lct.pm} ${lct.zone})`);
+  const let_ = slots.labels(offer, ref);
+  ok(let_.am === '10:30am' && let_.zone === 'ET', 'no zone given: Eastern, as before');
+  ok(zoned.leadTz({ tz: 'Europe/Paris' }) === 'America/New_York' && zoned.leadTz({}) === 'America/New_York', 'unknown zone: Eastern');
+  const e1ct = copy.render(email1, email1.template, ctLead, lct);
+  ok(/Does Tuesday at 9:30am or 12:00pm CT work\?/.test(e1ct) && !/\bET\b/.test(e1ct), 'Email 1 to a Central lead asks in CT');
+  const saved = copy.render(text1, 'Hey {first}, does {day} at {time} ET work?', ctLead, lct);
+  ok(saved === 'Hey Keith, does Tuesday at 9:30am CT work?', `saved copy with a literal ET follows the lead's zone: ${saved}`);
+  const rem = copy.TRACKS.meeting.find(x => x.id === 'remind1_email');
+  const remText = copy.render(rem, rem.template, ctLead, {}, { day: 'Tuesday', time: '10:30am', zone: 'CT' });
+  ok(/talking at 10:30am CT\./.test(remText), `1h reminder in the lead's zone: ${remText.split('\n')[0]}`);
+  const cct = cadence.confirmText(ctLead, new Date('2026-12-08T16:30:00Z'), 'k2@x.com');
+  ok(cct.includes('Tuesday, December 8 at 10:30am CT.') && !/\bET\b/.test(cct), 'confirm email to a Central lead says CT');
+  const mv = cadence.movedText(ctLead, new Date('2026-12-08T16:30:00Z'), 'k2@x.com');
+  ok(mv.startsWith('Hey Keith,') && mv.includes('I moved us to Tuesday, December 8 at 10:30am CT.') && mv.endsWith('Best,\nVincent') && !/sorry|[–—]/i.test(mv), 'moved note: new time in their zone, no apology');
+  ok(/10:30am CT/.test(cadence.movedSms(ctLead, new Date('2026-12-08T16:30:00Z'), 'k2@x.com')), 'moved text: their zone');
+  ok(triage.timesAsk(lct) === 'Does Tuesday at 9:30am or 12:00pm CT work?', 'held draft ask in the lead\'s zone');
+  const mlct = triage.meetingLabel({ ...ctLead, state: 'meeting', meeting_at: new Date(Date.now() + 3 * 864e5) });
+  ok(/ CT$/.test(mlct || ''), `booked Central lead: ${mlct}`);
+  // No apologies in a held draft.
+  let a = triage.finishDraft(ctLead, { category: 'reschedule', draft: 'Hey Keith,\n\nGot it, sorry for the mix up there, that was 10:30am Eastern. Does Tuesday at 9:30am CT work?\n\nBest,\nVincent' }, ask);
+  ok(!/sorry/i.test(a.draft) && a.draft.includes('Does Tuesday at 9:30am CT work?') && a.draft.startsWith('Hey Keith,') && a.notes.some(n => /apology/.test(n)), 'apology cut from a draft, the rest kept');
+  a = triage.finishDraft(ctLead, { category: 'other', draft: 'Hey Keith,\n\nSorry to hear about the injury. Happy to talk when you are back.\n\nBest,\nVincent' }, ask);
+  ok(/Sorry to hear/.test(a.draft) && !a.notes.some(n => /apology/.test(n)), 'sympathy is not an apology');
+}
 
 // Booking confirm
 const c = cadence.confirmText({ first_name: 'Ana' }, new Date('2026-12-08T20:30:00Z'), 'ana@x.com');

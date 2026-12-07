@@ -174,18 +174,20 @@ const amPm = t => [t.am, t.pm].filter(Boolean).join(' or ');
 
 // Email 1's question. Approved: with and without a today slot. [CLAUDE'S IDEA] calendar-full fallback.
 function timesQuestion(t) {
-  if (t.today && t.day) return `Could I give you a call today at ${t.today} ET, or does ${t.day} at ${amPm(t)} ET work better?`;
+  const ET = t.zone || 'ET'; // the lead's zone (cadenceSlots.labels)
+  if (t.today && t.day) return `Could I give you a call today at ${t.today} ${ET}, or does ${t.day} at ${amPm(t)} ${ET} work better?`;
   // The email body already says "hop on a quick call" (Vincent, 10/22).
-  if (t.day) return `Does ${t.day} at ${amPm(t)} ET work?`;
-  if (t.today) return `Could I give you a call today at ${t.today} ET?`;
+  if (t.day) return `Does ${t.day} at ${amPm(t)} ${ET} work?`;
+  if (t.today) return `Could I give you a call today at ${t.today} ${ET}?`;
   return 'What does your week look like for a quick call?';
 }
 
 // Text 1's question. Approved with a today slot; [CLAUDE'S IDEA] the others, in the same words.
 function timesQuestionText(t) {
-  if (t.today && t.day) return `Could I call you today at ${t.today} ET, or does ${t.day} at ${amPm(t)} ET work better?`;
-  if (t.day) return `Does ${t.day} at ${amPm(t)} ET work for a quick call?`;
-  if (t.today) return `Could I call you today at ${t.today} ET?`;
+  const ET = t.zone || 'ET';
+  if (t.today && t.day) return `Could I call you today at ${t.today} ${ET}, or does ${t.day} at ${amPm(t)} ${ET} work better?`;
+  if (t.day) return `Does ${t.day} at ${amPm(t)} ${ET} work for a quick call?`;
+  if (t.today) return `Could I call you today at ${t.today} ${ET}?`;
   return 'What does your week look like for a quick call?';
 }
 
@@ -195,7 +197,7 @@ function noshowTimes(t) {
   if (t.today) opts.push(`today at ${t.today}`);
   if (t.day && t.am) opts.push(`${t.day} at ${t.am}`);
   if (t.day && t.pm && opts.length < 2) opts.push(`${t.day} at ${t.pm}`);
-  return opts.length ? `${opts.slice(0, 2).join(' or ')} ET` : null;
+  return opts.length ? `${opts.slice(0, 2).join(' or ')} ${t.zone || 'ET'}` : null;
 }
 
 /**
@@ -218,7 +220,10 @@ const capFirst = n => (n && n === n.toLowerCase() ? n.charAt(0).toUpperCase() + 
 function render(template, lead, times = {}, meeting = {}) {
   const t = times || {};
   if (nameInDoubt(lead)) template = String(template).replace(/^(Hey|Hi) \{first\},/, 'Hello,');
+  // "{time} ET" in the copy (saved edits too) names the lead's zone, since the clock times are in it (12/7).
+  template = String(template).replace(/\{(today|am|pm|time|meeting_time)\} ET\b/g, '{$1} {tz}');
   const vars = {
+    tz: t.zone || meeting.zone || 'ET',
     first: capFirst(String(lead.greet_name || lead.first_name || '').trim()),
     frustration_line: frustrationLine(lead.frustration) || situationLine(lead.form && lead.form.situation),
     opener: isSg(lead) ? (OPENER_FOR[openerKey(lead)] || SG_OPENER).email : OPENERS[0].email,

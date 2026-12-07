@@ -64,4 +64,19 @@ function clock(date, tz) {
   return `${h}:${String(p.min).padStart(2, '0')}${p.h < 12 ? 'am' : 'pm'}`;
 }
 
-module.exports = { DOW, parts, instant, addDays, isWeekday, isHoliday, dayKey, weekdayOnOrAfter, clock };
+// Times a lead reads are in the lead's own zone, always with the zone named
+// (Keith Coleman, 12/7: offered "10:30am ET", said "10:30", meant Central).
+// Vincent's own cards and labels stay Eastern.
+const ZONES = {
+  'America/New_York': ['ET', 'Eastern'], 'America/Chicago': ['CT', 'Central'], 'America/Denver': ['MT', 'Mountain'],
+  'America/Los_Angeles': ['PT', 'Pacific'], 'America/Phoenix': ['Arizona time', 'Arizona'],
+  'America/Anchorage': ['Alaska time', 'Alaska'], 'Pacific/Honolulu': ['Hawaii time', 'Hawaii'],
+};
+/** The lead's zone when we know it (from the phone's area code), else Eastern. */
+const leadTz = lead => (lead && ZONES[lead.tz] ? lead.tz : 'America/New_York');
+/** "CT" for copy. */
+const zoneName = tz => (ZONES[tz] || ZONES['America/New_York'])[0];
+/** "Central" for prompts. */
+const zoneLong = tz => (ZONES[tz] || ZONES['America/New_York'])[1];
+
+module.exports = { DOW, parts, instant, addDays, isWeekday, isHoliday, dayKey, weekdayOnOrAfter, clock, leadTz, zoneName, zoneLong };

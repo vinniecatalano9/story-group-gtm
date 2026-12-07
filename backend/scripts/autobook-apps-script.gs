@@ -39,8 +39,13 @@ function book(req) {
   const start = new Date(req.start);
   const end = new Date(req.end);
   // Last check right before booking: any timed event he hasn't declined.
+  // His own event that every guest declined is open time (12/7).
+  const guestsAllOut = ev => {
+    const g = ev.getGuestList();
+    return ev.isOwnedByMe() && g.length > 0 && g.every(x => x.getGuestStatus() === CalendarApp.GuestStatus.NO);
+  };
   const clash = CalendarApp.getDefaultCalendar().getEvents(start, end)
-    .filter(ev => !ev.isAllDayEvent() && ev.getMyStatus() !== CalendarApp.GuestStatus.NO);
+    .filter(ev => !ev.isAllDayEvent() && ev.getMyStatus() !== CalendarApp.GuestStatus.NO && !guestsAllOut(ev));
   if (clash.length) return { ok: false, taken: true, clash: clash.map(ev => ev.getTitle()) };
 
   const event = {

@@ -4,7 +4,7 @@
 // rules as the New Lead Auto-Draft Apps Script):
 // - Busy = events on vincent@storygroup.io (Vincent doesn't use the
 //   wrsmedia.com calendar, 10/22; add it via CADENCE_CALENDARS). Declined
-//   events are free; all-day events only block when they say OOO, out of
+//   events are free, and so are his own events every guest declined (12/7); all-day events only block when they say OOO, out of
 //   office, vacation, PTO, or holiday.
 // - Today (only for sends before 2:30pm CT): first open 30 min at least 1 hour
 //   after the send, ending by 5pm ET.
@@ -51,6 +51,10 @@ async function calendarBusy(timeMin, timeMax) {
           if (e.status === 'cancelled') continue;
           const me = (e.attendees || []).find(a => a.self);
           if (me && me.responseStatus === 'declined') continue;
+          // His own meeting where every guest said no is open time (Kathy
+          // Tarochione's declined call blocked Keith's move, 12/7).
+          const guests = (e.attendees || []).filter(a => !a.self && !a.resource);
+          if (guests.length && (!e.organizer || e.organizer.self) && guests.every(a => a.responseStatus === 'declined')) continue;
           if (e.start && e.start.date) {
             if (!OOO.test(e.summary || '')) continue;
             const [sy, sm, sd] = e.start.date.split('-').map(Number);
@@ -181,18 +185,19 @@ function slotLabel(t, ref = new Date()) {
   return `${dayLabel(t, ref)} at ${z.clock(t, ET)}`;
 }
 
-/** Labels for the copy: { today, day, am, pm, time } (strings or null). */
-function labels(offer, ref = new Date()) {
+/** Labels for the copy: { today, day, am, pm, time, zone } (strings or null), read in `tz` (the lead's zone for lead copy). */
+function labels(offer, ref = new Date(), tz = ET) {
   const asDate = v => (v ? toDate(v) : null);
   const t = asDate(offer && offer.today);
   const am = asDate(offer && offer.am);
   const pm = asDate(offer && offer.pm);
   return {
-    today: t ? z.clock(t, ET) : null,
-    day: dayLabel(asDate(offer && offer.day) || am || pm, ref),
-    am: am ? z.clock(am, ET) : null,
-    pm: pm ? z.clock(pm, ET) : null,
-    time: am ? z.clock(am, ET) : pm ? z.clock(pm, ET) : null,
+    today: t ? z.clock(t, tz) : null,
+    day: dayLabel(asDate(offer && offer.day) || am || pm, ref, tz),
+    am: am ? z.clock(am, tz) : null,
+    pm: pm ? z.clock(pm, tz) : null,
+    time: am ? z.clock(am, tz) : pm ? z.clock(pm, tz) : null,
+    zone: z.zoneName(tz),
   };
 }
 

@@ -48,7 +48,7 @@ const signOff = '\n\nBest,\nVincent';
 
 /** "Does Tuesday at 11:00am or 3:30pm ET work?" from open times (not held). */
 function timesAsk(labels) {
-  if (labels && labels.day && (labels.am || labels.pm)) return `Does ${labels.day} at ${[labels.am, labels.pm].filter(Boolean).join(' or ')} ET work?`;
+  if (labels && labels.day && (labels.am || labels.pm)) return `Does ${labels.day} at ${[labels.am, labels.pm].filter(Boolean).join(' or ')} ${labels.zone || 'ET'} work?`;
   return 'What does your week look like for a quick call?';
 }
 
@@ -82,7 +82,7 @@ async function classify(lead, text, { now = new Date(), lastSent = '', ask = '',
   const next = moveTo
     ? `- They asked to move their call to ${moveTo}, and Vincent's calendar is open then. He moves the invite with one tap before sending this. Say that time works and an updated invite is on its way. Don't offer other times.`
     : meeting
-    ? `- A call is already booked for ${meeting} ET. Don't offer times or ask for a call. Answer what they asked; if it needs a longer answer, say you'll cover it on the call.`
+    ? `- A call is already booked for ${meeting}. Don't offer times or ask for a call. Answer what they asked; if it needs a longer answer, say you'll cover it on the call.`
     : `- If a call is the next step, end the body with this exact question: ${ask}`;
   const prompt = `You help Vincent Catalano (VP of Growth, Story Group, a strategic communications and growth firm) answer replies from inbound leads who asked Story Group to reach out. Read the lead's reply, sort it, and draft Vincent's answer for him to approve. Nothing you write is sent without him.
 
@@ -118,7 +118,7 @@ ${shape}
 ${next}
 - If they ask to talk later (any category): say you'll reach back out then (name the time they gave). No call times. No question needed.
 - For "not_interested": thank them, wish them well, leave the door open. No question.
-- Never use dashes (no em dash, en dash, or spaced hyphen). Never apologize for a slow reply. No links. Don't invent facts about Story Group, results, or clients. Answer only what they asked; if you can't answer from what's here, say you'll cover it on the call.
+- Never use dashes (no em dash, en dash, or spaced hyphen). Never apologize for anything: no "sorry", "apologies", "my bad" or "my mistake", not for a slow reply and not for a mix-up over a time. If a time was misread, just give the right time. No links. Don't invent facts about Story Group, results, or clients. Answer only what they asked; if you can't answer from what's here, say you'll cover it on the call.
 
 Return only JSON: {"category": "...", "defer_until": "YYYY-MM-DD or null", "emotional": true or false, "why": "a few words", "draft": "..."}`;
   const r = await require('./claude').claudeJSON(prompt, { model: 'sonnet', timeout: 120000 });
@@ -146,6 +146,13 @@ function finishDraft(lead, c, ask, { channel = 'email', meeting = null, moveTo =
     notes.push('price line from config/approved_pricing.json');
   }
   if (/\b(Kickstart|Visibility|Influence|Command|Authority)\b/.test(draft)) notes.push('draft names a package: check it before sending');
+  // Never apologize to a prospect (Vincent's rule; Keith's draft opened with "sorry for the mix up", 12/7).
+  // Sympathy ("sorry to hear") is not an apology and stays.
+  const APOLOGY = /[^.!?\n]*\b(sorry(?! to hear| for your loss| about your loss)|apologi[sz]e|apologies|my bad|my mistake)\b[^.!?\n]*[.!?]?[ \t]*/gi;
+  if (APOLOGY.test(draft)) {
+    draft = draft.replace(APOLOGY, '').replace(/\n{3,}/g, '\n\n').trim();
+    notes.push('took an apology out of the draft');
+  }
   const stray = pricing.strayAmounts(draft);
   if (stray.length) {
     notes.push(`draft had an unapproved price (${stray.join(', ')}), replaced`);
@@ -158,12 +165,13 @@ function finishDraft(lead, c, ask, { channel = 'email', meeting = null, moveTo =
 
 const toDate = v => (v ? (v.toDate ? v.toDate() : new Date(v)) : null);
 
-/** "Tuesday 12/8 at 3:30pm" when the lead has a call booked that hasn't happened yet, else null. */
+/** "Tuesday 12/8 at 3:30pm CT" (the lead's zone) when the lead has a call booked that hasn't happened yet, else null. */
 function meetingLabel(lead, now = new Date()) {
   const at = lead && lead.state === 'meeting' ? toDate(lead.meeting_at) : null;
   if (!at || isNaN(at) || at <= now) return null;
-  const p = z.parts(at, ET);
-  return `${z.DOW[p.dow]} ${p.m}/${p.d} at ${z.clock(at, ET)}`;
+  const tz = z.leadTz(lead);
+  const p = z.parts(at, tz);
+  return `${z.DOW[p.dow]} ${p.m}/${p.d} at ${z.clock(at, tz)} ${z.zoneName(tz)}`;
 }
 
 /**
@@ -176,7 +184,7 @@ async function handle(lead, channel, text, { replyId = null, proposed = null, mo
   const slots = require('./cadenceSlots');
   try {
     const offer = await slots.planOffer({ key: `cadence:${lead.email}` }).catch(() => null);
-    const ask = timesAsk(offer ? slots.labels(offer) : null);
+    const ask = timesAsk(offer ? slots.labels(offer, new Date(), z.leadTz(lead)) : null);
     const lastSent = ((lead.timeline || []).filter(e => e.kind === 'sent').pop() || {}).text || '';
     const meeting = meetingLabel(lead);
     const c = await classify(lead, text, { lastSent, ask, proposed, channel, meeting, moveTo });

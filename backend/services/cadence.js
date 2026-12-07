@@ -518,10 +518,10 @@ async function emailHtml(text) {
 }
 
 /** Times from a stored offer still worth offering: today's only if over an hour away. */
-function liveTimes(offer, now = new Date()) {
+function liveTimes(offer, now = new Date(), tz = 'America/New_York') {
   if (!offer) return {};
   const keep = (v, lead) => { const t = toDate(v); return t && t.getTime() > now.getTime() + lead * 6e4 ? t : null; };
-  return slots.labels({ today: keep(offer.today, 60), day: offer.day, am: keep(offer.am, 0), pm: keep(offer.pm, 0) }, now);
+  return slots.labels({ today: keep(offer.today, 60), day: offer.day, am: keep(offer.am, 0), pm: keep(offer.pm, 0) }, now, tz);
 }
 
 /** "last week" if `t` is in the calendar week (Mon to Sun) before `ref`, else "on October 22". */
@@ -559,14 +559,16 @@ async function buildMessage(lead, step, { sendAt = new Date(), dryRun = false } 
   if (!c) return { blocked: `${step.label} is a draft waiting for your OK (Ad Leads page > Step copy)` };
   let offer = null;
   let times = {};
+  // Every time the lead reads is in their own zone, with the zone named (12/7).
+  const ltz = z.leadTz(lead);
   if (step.reuseOffer) {
-    times = liveTimes(lead.offer, sendAt);
+    times = liveTimes(lead.offer, sendAt, ltz);
   } else if (copy.usesTimes(c.template)) {
     offer = await slots.planOffer({ sendAt, key: holdKey(lead.email) });
-    times = slots.labels(offer, sendAt);
+    times = slots.labels(offer, sendAt, ltz);
   }
   const m = toDate(lead.meeting_at);
-  const meeting = m ? { day: slots.dayLabel(m, sendAt), time: z.clock(m, 'America/New_York') } : {};
+  const meeting = m ? { day: slots.dayLabel(m, sendAt, ltz), time: z.clock(m, ltz), zone: z.zoneName(ltz) } : {};
   meeting.when = whenLabel(toDate(lead.email1_sent_at), sendAt, lead.tz);
   const text = copy.render(step, c.template, lead, times, meeting);
   if (text == null) return { blocked: `${step.label}: no open time to offer in the next 5 business days` };
@@ -1086,23 +1088,33 @@ async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null })
   return r.messageId;
 }
 
-/** "Tuesday, December 8 at 3:30pm" (ET). */
-function longWhen(t) {
-  const p = z.parts(t, 'America/New_York');
+/** "Tuesday, December 8 at 3:30pm CT": the lead's zone, named (12/7). */
+function longWhen(t, lead) {
+  const tz = z.leadTz(lead);
+  const p = z.parts(t, tz);
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  return `${z.DOW[p.dow]}, ${MONTHS[p.m - 1]} ${p.d} at ${z.clock(t, 'America/New_York')}`;
+  return `${z.DOW[p.dow]}, ${MONTHS[p.m - 1]} ${p.d} at ${z.clock(t, tz)} ${z.zoneName(tz)}`;
 }
 
 // [CLAUDE'S DRAFT, 12/6: Vincent asked for a confirm reply; wording his to change]
 function confirmText(lead, at, invited) {
   const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
-  return `${hello}\n\nPerfect, you're all set for ${longWhen(at)} ET.${invited ? ' The calendar invite with the Google Meet link is in your inbox.' : " I'll give you a call then."}\n\nBest,\nVincent`;
+  return `${hello}\n\nPerfect, you're all set for ${longWhen(at, lead)}.${invited ? ' The calendar invite with the Google Meet link is in your inbox.' : " I'll give you a call then."}\n\nBest,\nVincent`;
+}
+
+// A call moved at their request (auto-move, 12/7). [CLAUDE'S DRAFT: wording is Vincent's to change]
+function movedText(lead, at, invited) {
+  const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
+  return `${hello}\n\nGot it. I moved us to ${longWhen(at, lead)}.${invited ? ' The updated invite is in your inbox.' : " I'll give you a call then."}\n\nBest,\nVincent`;
+}
+function movedSms(lead, at, invited) {
+  return `Got it, I moved us to ${longWhen(at, lead)}.${invited ? ' The updated invite is in your email.' : " I'll give you a call then."} Talk soon!`;
 }
 
 // Text version of the confirm (Vincent, 12/6: yes to a confirm text after a text booking).
 function confirmSms(lead, at, invited) {
   const first = copy.nameInDoubt(lead) ? '' : ` ${String(lead.greet_name || lead.first_name || '').trim()}`;
-  return `Perfect${first}, you're all set for ${longWhen(at)} ET.${invited ? ' The invite with the Google Meet link is in your email.' : " I'll give you a call then."} Talk soon!`;
+  return `Perfect${first}, you're all set for ${longWhen(at, lead)}.${invited ? ' The invite with the Google Meet link is in your email.' : " I'll give you a call then."} Talk soon!`;
 }
 
 /** Send one text to the lead now. CADENCE_REPLY_TEST_SMS sends it to that number instead; "dry" logs it and sends nothing. */
@@ -1147,6 +1159,23 @@ async function followThrough(lead, channel, text, booking, replyId) {
   return t ? t.line : '';
 }
 
+/** After an auto-move: the short "moved" note to the lead. Returns a line for the card. */
+async function moveConfirm(lead, channel, booked, replyId) {
+  const fresh = await getLead(lead.email);
+  try {
+    if (channel === 'sms') {
+      if (!canText(fresh)) return 'ℹ️ No "moved" text sent (texting is off for this lead). They have the new invite.';
+      await sendThreadText(fresh, { text: movedSms(fresh, booked.at, booked.invited), step: 'confirm' });
+      return '💬 "Moved" text sent.';
+    }
+    if (!realEmail(fresh) || !canEmail(fresh)) return '';
+    await sendThreadEmail(fresh, { text: movedText(fresh, booked.at, booked.invited), step: 'confirm', inReplyTo: replyId });
+    return '✉️ "Moved" note sent in their email thread.';
+  } catch (e) {
+    return `⚠️ Moved, but the note to them failed (${esc(e.message)}). Send them a quick line.`;
+  }
+}
+
 async function onReply(lead, channel, text, at, replyId = null) {
   const stop = channel === 'sms' && require('./ringcentral').isStop(text);
   // A lead with a call booked: a confirm or question leaves the call and its
@@ -1157,7 +1186,9 @@ async function onReply(lead, channel, text, at, replyId = null) {
     await addTimeline(lead.email, timelineEntry('reply', { channel, text: String(text).slice(0, 1500), reply_at: toDate(at) || null }));
     await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} Replied by ${channel === 'sms' ? 'text' : 'email'} (call booked)\n\n${String(text).slice(0, 1500)}`);
     // A question or info alongside a booked call still needs an answer: hold a draft.
-    const held = booked.kind === 'other' ? await followThrough(lead, channel, text, null, replyId) : '';
+    let held = booked.kind === 'other' ? await followThrough(lead, channel, text, null, replyId) : '';
+    // Moved on its own: tell them in the channel they wrote on (12/7).
+    if (booked.done && booked.at) held = await moveConfirm(lead, channel, booked, replyId);
     await ping(`💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}.\n\n${esc(String(text).slice(0, 1200))}\n\n${booked.line}${held ? `\n\n${held}` : ''}`);
     return;
   }
@@ -1816,5 +1847,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
-  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, sendThreadEmail, sendThreadText,
+  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText,
 };
