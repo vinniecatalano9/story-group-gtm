@@ -31,15 +31,43 @@ const OPENERS = [
 // Backlog leads (Michelle's GHL leads, 12/4): website form or social DM, any ad,
 // so the copy names no ad and no form (Vincent: "reaching out to Story Group").
 const SG_OPENER = { email: 'Thanks for reaching out to Story Group.', text: 'your note to Story Group' };
-const isSg = lead => lead && lead.opener === 'sg';
+// Website contact form leads (Vincent, 12/6): they never saw the ad form.
+const WEB_OPENER = { email: 'Thanks for reaching out through our website.', text: 'your note through our website' };
+
+/**
+ * Which opener a lead gets (Vincent, 12/6). Backlog leads are 'sg'. Otherwise
+ * the GHL source decides: "Website - Contact Form" = 'web', "Social DM" = 'sg'
+ * (a DM can come from anything), a source naming both website and paid social
+ * = 'sg', and only the Facebook / Instagram form ("Paid Social", New Lead
+ * email) keeps the ad line. Read from the source at render time, so leads
+ * already running get the right Text 1, Email 3 and later copy.
+ */
+function openerKey(lead) {
+  if (!lead) return 'ad';
+  if (lead.opener) return lead.opener;
+  const s = String(lead.source || '');
+  const web = /website/i.test(s);
+  const paid = /paid social|facebook|instagram|meta/i.test(s);
+  if (web && paid) return 'sg';
+  if (web) return 'web';
+  if (/social dm/i.test(s)) return 'sg';
+  return 'ad';
+}
+const isSg = lead => openerKey(lead) !== 'ad';
+const OPENER_FOR = { sg: SG_OPENER, web: WEB_OPENER };
 
 /** The opener pair this lead's Email 1 used (the live one if it hasn't gone yet). */
 function openerFor(lead) {
-  if (isSg(lead)) return SG_OPENER;
   const sent = String(lead.email1_text || '');
+  // Text 1 matches the Email 1 they actually got, even if it was the wrong line.
+  if (sent) {
+    const hit = [WEB_OPENER, SG_OPENER, ...OPENERS].find(o => sent.includes(o.email));
+    if (hit) return hit;
+  }
+  if (isSg(lead)) return OPENER_FOR[openerKey(lead)] || SG_OPENER;
   if (!sent) return OPENERS[0];
   // Sent before we stored the text: those all used the original "ad" line.
-  return OPENERS.find(o => sent.includes(o.email)) || OPENERS[OPENERS.length - 1];
+  return OPENERS[OPENERS.length - 1];
 }
 
 // `day` counts from the lead's day 1 (the day Email 1 went out, or the day the
@@ -193,7 +221,7 @@ function render(template, lead, times = {}, meeting = {}) {
   const vars = {
     first: capFirst(String(lead.greet_name || lead.first_name || '').trim()),
     frustration_line: frustrationLine(lead.frustration) || situationLine(lead.form && lead.form.situation),
-    opener: isSg(lead) ? SG_OPENER.email : OPENERS[0].email,
+    opener: isSg(lead) ? (OPENER_FOR[openerKey(lead)] || SG_OPENER).email : OPENERS[0].email,
     email_ref: openerFor(lead).text,
     // Role wording (plan section 4): marketing leaders get team / company.
     work_phrase: /marketing/i.test(lead.role || '') ? 'you and your team are working' : "you're working",
@@ -214,7 +242,7 @@ function render(template, lead, times = {}, meeting = {}) {
   if (missing) return null;
   let text = out;
   // Email 3 (and any saved edit of it) names the Facebook / Instagram form: not for backlog leads.
-  if (isSg(lead)) text = text.replace(/You filled out our (?:"[^"]*" )?form on Facebook or Instagram/g, 'You reached out to Story Group');
+  if (isSg(lead)) text = text.replace(/You filled out our (?:"[^"]*" )?form on Facebook or Instagram/g, openerKey(lead) === 'web' ? 'You reached out through our website' : 'You reached out to Story Group');
   return text.replace(/ {2,}/g, ' ').replace(/ \./g, '.').trim();
 }
 
@@ -222,4 +250,4 @@ function render(template, lead, times = {}, meeting = {}) {
 const renderFor = (step, template, lead, times, meeting) =>
   render(template, step.channel === 'sms' ? { ...lead, greet_name: lead.sms_name || '' } : lead, times, meeting);
 
-module.exports = { SG_OPENER, SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };
+module.exports = { SG_OPENER, WEB_OPENER, openerKey, SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };

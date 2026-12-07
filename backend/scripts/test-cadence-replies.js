@@ -1,0 +1,79 @@
+// Ad lead replies and openers (Vincent, 12/6): opener by GHL source, held
+// drafts with prices only from config, follow-up dates, their own time inside
+// 9 to 5 Central, and the booking confirm. No network, no Firestore, no sends.
+// Run: node scripts/test-cadence-replies.js
+const path = require('path');
+function stub(rel, exports) {
+  const p = require.resolve(path.join(__dirname, '..', rel));
+  require.cache[p] = { id: p, filename: p, loaded: true, exports };
+}
+stub('services/db.js', { db: { collection: () => ({ doc: () => ({}) }) }, addLog: async () => {} });
+const copy = require('../lib/cadenceCopy');
+const triage = require('../services/cadenceTriage');
+const autoBook = require('../services/autoBook');
+const cadence = require('../services/cadence');
+const pricing = require('../lib/approvedPricing');
+
+let fail = 0;
+const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fail++; };
+const email1 = copy.TRACKS.intro.find(s => s.id === 'email1');
+const text1 = copy.TRACKS.intro.find(s => s.id === 'text1');
+const email3 = copy.TRACKS.intro.find(s => s.id === 'email3');
+const t = { day: 'Tuesday', am: '11:00am', pm: '3:30pm', today: null, time: '11:00am' };
+const src = s => `Go High Level opportunity assigned to you (${s})`;
+
+// Openers
+const web = { first_name: 'Kamesha', email: 'k@x.com', source: src('Website - Contact Form') };
+const dm = { first_name: 'Amber', email: 'a@x.com', source: src('Social DM') };
+const ad = { first_name: 'Pat', email: 'p@x.com', source: src('Paid Social; details from its note') };
+const mixed = { first_name: 'Lee', email: 'l@x.com', source: src('Website Contact Form, Paid Social') };
+const intake = { first_name: 'Sam', email: 's@x.com', source: 'New Lead email' };
+const backlog = { first_name: 'Jo', email: 'j@x.com', opener: 'sg', source: src('Website - Contact Form') };
+const e1 = l => copy.render(email1, email1.template, l, t);
+ok(e1(web).includes('Thanks for reaching out through our website.') && !/Facebook|Instagram|Impossible/.test(e1(web)), 'website lead: website opener, no ad form');
+ok(e1(dm).includes('Thanks for reaching out to Story Group.') && !/Facebook|Instagram|Impossible/.test(e1(dm)), 'Social DM lead: Story Group opener');
+ok(e1(mixed).includes('Thanks for reaching out to Story Group.'), 'website + paid social: neutral opener');
+ok(/Become Impossible to Ignore" form on Facebook or Instagram/.test(e1(ad)), 'Paid Social lead keeps the ad-form opener');
+ok(/Facebook or Instagram/.test(e1(intake)), 'New Lead email (FB form) keeps the ad-form opener');
+ok(e1(backlog).includes('Thanks for reaching out to Story Group.'), 'backlog leads unchanged');
+const t1 = l => copy.render(text1, text1.template, l, t);
+ok(t1({ ...web, email1_text: e1(web) }).includes('your note through our website'), 'Text 1 matches the website Email 1');
+ok(t1({ ...web, email1_text: copy.render(email1, email1.template, ad, t) }).includes('form you filled out on Facebook'), 'Text 1 matches an Email 1 already sent with the old line');
+const e3 = copy.render(email3, email3.template, { ...web, email1_sent_at: new Date() }, t, { when: 'last week' });
+ok(e3.includes('You reached out through our website') && !/Facebook/.test(e3), 'Email 3: website wording');
+
+// Pricing: one source, code-written, stray figures rejected
+const ask = 'Does Tuesday at 11:00am or 3:30pm ET work?';
+const lead = { first_name: 'Amber', email: 'a@x.com' };
+let d = triage.finishDraft(lead, { category: 'pricing', draft: 'Hey Amber,\n\nGreat question.\n\n[PRICE]\n\n' + ask + '\n\nBest,\nVincent' }, ask);
+ok(d.draft.includes('$10,000 a month') && d.draft.includes('$5,500') && d.draft.endsWith('Best,\nVincent'), 'pricing draft: [PRICE] filled from config');
+d = triage.finishDraft(lead, { category: 'question', draft: 'Hey Amber,\n\nKickstart is $5,500 or two payments of $2,750.\n\nBest,\nVincent' }, ask);
+ok(!d.draft.includes('$2,750') && d.notes.some(n => /unapproved/.test(n)), 'unapproved figure: draft thrown out');
+d = triage.finishDraft(lead, { category: 'defer', draft: 'Hey Amber — sounds good, talk in March.\n\nBest,\nVincent' }, ask);
+ok(!/[–—]/.test(d.draft), 'dashes removed');
+ok(pricing.strayAmounts('$10,000 and $5,500').length === 0, 'approved amounts pass');
+
+// Follow-up dates
+const now = new Date('2026-12-06T18:00:00Z');
+ok(!triage.followUpDate('2027-03-01', now).guessed, 'March: dated task on 2027-03-01');
+ok(triage.followUpDate(null, now).guessed && triage.followUpDate(null, now).at > now, 'no date: 2 weeks out');
+ok(triage.followUpDate('2025-01-01', now).guessed, 'a past date is not trusted');
+
+// Long replies
+ok(triage.isLong('Hi Vincent, one. Two. Three. Four. Five sentences here.'), '5 sentences = long');
+ok(!triage.isLong('3:30 P.M. E.T. Thank you!\n\nOn Wed, Dec 2, 2026 at 4:17 PM Vincent Catalano <v@x> wrote:\n> lots of quoted text. a. b. c. d. e. f.'), 'quoted thread not counted');
+
+// Their own time: 9 to 5 Central weekdays
+const sun = new Date('2026-12-06T18:00:00Z');
+ok(autoBook.ownTimeBlocker(new Date('2026-12-09T23:00:00Z'), sun) === 'outside 9am to 5pm Central', "Azaa's Wed 6pm ET: outside hours, held");
+ok(autoBook.ownTimeBlocker(new Date('2026-12-09T22:00:00Z'), sun) === null, 'Wed 4pm Central: bookable');
+ok(autoBook.ownTimeBlocker(new Date('2026-12-09T15:00:00Z'), sun) === null, 'Wed 9am Central: bookable');
+ok(autoBook.ownTimeBlocker(new Date('2026-12-12T17:00:00Z'), sun) === 'not a business day', 'Saturday: held');
+
+// Booking confirm
+const c = cadence.confirmText({ first_name: 'Ana' }, new Date('2026-12-08T20:30:00Z'), 'ana@x.com');
+ok(c.startsWith('Hey Ana,') && c.includes('Tuesday, December 8 at 3:30pm ET') && c.includes('Google Meet') && c.endsWith('Best,\nVincent') && !/[–—]/.test(c), 'confirm email names the day, time, invite; signed Vincent');
+ok(cadence.confirmText({ first_name: 'x' }, new Date('2026-12-08T20:30:00Z'), null).startsWith('Hello,'), 'confirm: name in doubt gets Hello');
+
+console.log(fail ? `\n${fail} FAILED` : '\nall passed');
+process.exit(fail ? 1 : 0);

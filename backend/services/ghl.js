@@ -430,6 +430,16 @@ async function tasksDue(userId, endOfDay) {
     .map(t => ({ id: t._id || t.id, title: t.title || '', due: String(t.dueDate).slice(0, 10), contactId: t.contactId || null, lead: (t.contactDetails && [t.contactDetails.firstName, t.contactDetails.lastName].filter(Boolean).join(' ')) || null }));
 }
 
+/**
+ * A dated follow-up task on a contact, assigned to Vincent (12/6: a lead who
+ * says "March" or "I'll let you know Thursday" gets a task on that date, so the
+ * morning feed's tasksDue shows it). Returns the task id.
+ */
+async function addTask(contactId, { title, body = '', dueDate, assignedTo = ME() }) {
+  const d = await api('POST', `/contacts/${contactId}/tasks`, { title, body, dueDate: new Date(dueDate).toISOString(), completed: false, assignedTo });
+  return (d.task && (d.task.id || d.task._id)) || d.id || null;
+}
+
 /** Opportunities made after `since`, newest first, with the owner on each. Imported ones are left out. */
 async function oppsSince(since, { assignedTo, pipelineIds, limit = 50 } = {}) {
   const list = await searchOpps({ order: 'added_desc', limit: Math.min(limit, 100), ...(assignedTo ? { assigned_to: assignedTo } : {}) });
@@ -465,5 +475,5 @@ module.exports = {
   pipeline, stageFor, stageNames, checkConfig, intakePipelineIds,
   findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
   searchOpps, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
-  pushScorecard, tasksDue, oppsSince, ownerOf, contactUrl, oppUrl,
+  pushScorecard, tasksDue, addTask, oppsSince, ownerOf, contactUrl, oppUrl,
 };

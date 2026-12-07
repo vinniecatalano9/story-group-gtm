@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """gmail_draft.py: put one draft in vincent@storygroup.io's Gmail. Never sends.
 
-Reads JSON on stdin: {"to": "...", "subject": "...", "body": "..."}.
+Reads JSON on stdin: {"to": "...", "subject": "...", "body": "...",
+"in_reply_to": "<id>" (optional), "references": ["<id>", ...] (optional)}.
+The two optional headers put the draft in the lead's Gmail thread (12/6).
 IMAP APPEND into [Gmail]/Drafts with the \\Draft flag, using the root-only app
 password in /root/.gmail-login (the same login lead-ping and gmail-att use).
 Prints {"ok": true} or {"ok": false, "error": "..."}.
@@ -22,6 +24,10 @@ def main():
     msg["Subject"] = req["subject"]
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=login["email"].split("@")[1])
+    if req.get("in_reply_to"):
+        msg["In-Reply-To"] = req["in_reply_to"]
+    if req.get("references"):
+        msg["References"] = " ".join(req["references"])
     msg.set_content(req["body"])
     m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=60)
     m.login(login["email"], login["password"])

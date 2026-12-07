@@ -1052,16 +1052,77 @@ async function block(lead, reason) {
 
 // ── Replies ──────────────────────────────────────────────────────────────────
 
-async function onReply(lead, channel, text, at) {
+// ── Reply follow-through (Vincent, 12/6) ─────────────────────────────────────
+// A clean yes that books a call gets a short confirm in their email thread
+// (Ana Sholin said "3:30 P.M. E.T. Thank you!" on 12/2 and got only the
+// invite). Every other reply gets a held draft (services/cadenceTriage.js):
+// nothing else is sent on its own. CADENCE_REPLY_TEST_TO sends the confirm to
+// that address instead of the lead (testing), and makes no GHL task.
+
+/** Send one email in the lead's thread now. Returns the message id, or null in test mode. */
+async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null }) {
+  const testTo = process.env.CADENCE_REPLY_TEST_TO;
+  const thread = lead.thread || null;
+  const refs = [...((thread && thread.references) || []), ...(inReplyTo ? [inReplyTo] : [])];
+  const r = await require('./mailer').sendAsVincent({
+    to: testTo || lead.email,
+    subject: `${testTo ? `[TEST for ${lead.email}] ` : ''}${threadReply(lead)}`,
+    text, html: await emailHtml(text),
+    inReplyTo: inReplyTo || (thread ? thread.first_message_id : undefined),
+    references: refs.length ? refs : undefined,
+    headers: { 'X-Cadence': step },
+  });
+  if (!r) throw new Error('SMTP not configured');
+  if (testTo) return null;
+  await saveLead(lead.email, { thread: thread ? { ...thread, references: [...refs, r.messageId] } : { first_message_id: r.messageId, references: [r.messageId], subject: copy.SUBJECT } });
+  await addTimeline(lead.email, timelineEntry('sent', { step, channel: 'email', text }));
+  await logToNutshell(lead, `${shortDate(new Date(), lead.tz)} ${step === 'confirm' ? 'Booking confirm' : 'Reply'} sent (email)\n\n${text}`, { contacted: true });
+  return r.messageId;
+}
+
+/** "Tuesday, December 8 at 3:30pm" (ET). */
+function longWhen(t) {
+  const p = z.parts(t, 'America/New_York');
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${z.DOW[p.dow]}, ${MONTHS[p.m - 1]} ${p.d} at ${z.clock(t, 'America/New_York')}`;
+}
+
+// [CLAUDE'S DRAFT, 12/6: Vincent asked for a confirm reply; wording his to change]
+function confirmText(lead, at, invited) {
+  const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
+  return `${hello}\n\nPerfect, you're all set for ${longWhen(at)} ET.${invited ? ' The calendar invite with the Google Meet link is in your inbox.' : " I'll give you a call then."}\n\nBest,\nVincent`;
+}
+
+/** After a reply: confirm a booking it made, or hold a draft for Vincent. Returns lines for the card. */
+async function followThrough(lead, channel, text, booking, replyId) {
+  if (booking && booking.booked) {
+    // Email replies get the confirm in their thread. Text replies get the
+    // invite only (Vincent, 12/2: no confirm text after booking).
+    if (channel !== 'email' || !realEmail(lead) || !canEmail(lead)) return '';
+    const fresh = await getLead(lead.email);
+    try {
+      await sendThreadEmail(fresh, { text: confirmText(fresh, booking.at, booking.invited), step: 'confirm', inReplyTo: replyId });
+      return `✉️ Confirm sent in their email thread${process.env.CADENCE_REPLY_TEST_TO ? ` (TEST: went to ${esc(process.env.CADENCE_REPLY_TEST_TO)})` : ''}.`;
+    } catch (e) {
+      return `⚠️ Booked, but the confirm email failed (${esc(e.message)}). Send them a quick note.`;
+    }
+  }
+  const t = await require('./cadenceTriage').handle(lead, channel, text, { replyId, proposed: booking && booking.proposed });
+  return t ? t.line : '';
+}
+
+async function onReply(lead, channel, text, at, replyId = null) {
   const stop = channel === 'sms' && require('./ringcentral').isStop(text);
   // A lead with a call booked: a confirm or question leaves the call and its
-  // reminders alone; a reschedule to a good time moves it (autoBook.js).
+  // reminders alone; a reschedule is held for Vincent (autoBook.js, 12/6).
   const hasCall = lead.state === 'meeting' && lead.meeting_at && toDate(lead.meeting_at) > new Date();
   const booked = !stop && hasCall ? await require('./autoBook').handleBookedReply(lead, text) : null;
   if (booked && (booked.keep || booked.done)) {
     await addTimeline(lead.email, timelineEntry('reply', { channel, text: String(text).slice(0, 1500), reply_at: toDate(at) || null }));
     await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} Replied by ${channel === 'sms' ? 'text' : 'email'} (call booked)\n\n${String(text).slice(0, 1500)}`);
-    await ping(`💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}.\n\n${esc(String(text).slice(0, 1200))}\n\n${booked.line}`);
+    // A question or info alongside a booked call still needs an answer: hold a draft.
+    const held = booked.kind === 'other' ? await followThrough(lead, channel, text, null, replyId) : '';
+    await ping(`💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}.\n\n${esc(String(text).slice(0, 1200))}\n\n${booked.line}${held ? `\n\n${held}` : ''}`);
     return;
   }
   await cancelPending(lead.email, stop ? 'texted STOP' : `replied by ${channel}`);
@@ -1075,11 +1136,13 @@ async function onReply(lead, channel, text, at) {
   await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} ${stop ? 'Texted STOP (opted out of texts)' : `Replied by ${channel === 'sms' ? 'text' : 'email'}`}\n\n${String(text).slice(0, 1500)}`);
   // A clean yes to an offered time books the call (or puts a Book button on this card).
   const booking = stop ? null : booked || (hasCall ? null : await require('./autoBook').handleReply(lead, text));
+  const after = stop ? '' : await followThrough(await getLead(lead.email), channel, text, booking, replyId);
   await ping([
     stop ? `🛑 <b>${esc(fullName(lead))}</b> texted STOP. Cadence ended for good.` : `💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}. Cadence paused.`,
     `\n${esc(String(text).slice(0, 1200))}`,
     booking ? `\n${booking.line}` : '',
-    stop || (booking && /Booked/.test(booking.line)) ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
+    after ? `\n${after}` : '',
+    stop || (booking && booking.booked) ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
   ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
 }
 
@@ -1087,17 +1150,19 @@ async function onReply(lead, channel, text, at) {
 // before and the talk went on by hand). Log it, book it when it's a clean yes
 // to a time we offered or are holding for them, and always tell Vincent:
 // Bryant's "lets do it thursday at 4pm" was marked read and dropped (12/2).
-async function onLaterReply(lead, channel, text, at) {
+async function onLaterReply(lead, channel, text, at, replyId = null) {
   const how = channel === 'sms' ? 'text' : 'email';
   await addTimeline(lead.email, timelineEntry('reply', { channel, text: String(text).slice(0, 1500), reply_at: toDate(at) || null }));
   await saveLead(lead.email, { replied_at: toDate(at) || new Date(), sheet_dirty: true });
   await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} Replied again by ${how}\n\n${String(text).slice(0, 1500)}`);
   const booking = await require('./autoBook').handleReply(lead, text);
+  const after = await followThrough(await getLead(lead.email), channel, text, booking, replyId);
   await ping([
     `💬 <b>${esc(fullName(lead))}</b> replied again by ${how}.`,
     `\n${esc(String(text).slice(0, 1200))}`,
     booking ? `\n${booking.line}` : '',
-    booking && /Booked/.test(booking.line) ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
+    after ? `\n${after}` : '',
+    booking && booking.booked ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
   ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
 }
 
@@ -1146,8 +1211,8 @@ async function checkReplies() {
       const { FieldValue } = require('firebase-admin').firestore;
       await leadsCol().doc(lead.email).update({ seen_email_ids: FieldValue.arrayUnion(id) });
       if (m.auto) { await addTimeline(lead.email, timelineEntry('note', { text: `Auto-reply (not counted): ${m.subject}` })); continue; }
-      if (lead.running) { await onReply(lead, 'email', m.snippet || m.subject, m.date); out.email++; }
-      else if (lead.state === 'replied') { await onLaterReply(lead, 'email', m.snippet || m.subject, m.date); out.email++; }
+      if (lead.running) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
+      else if (lead.state === 'replied') { await onLaterReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
     }
   }
 
@@ -1715,4 +1780,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
+  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, sendThreadEmail,
 };
