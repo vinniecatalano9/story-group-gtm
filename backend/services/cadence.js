@@ -1137,7 +1137,7 @@ async function followThrough(lead, channel, text, booking, replyId) {
       return `⚠️ Booked, but the confirm email failed (${esc(e.message)}). Send them a quick note.`;
     }
   }
-  const t = await require('./cadenceTriage').handle(lead, channel, text, { replyId, proposed: booking && booking.proposed });
+  const t = await require('./cadenceTriage').handle(lead, channel, text, { replyId, proposed: booking && booking.proposed, moveTo: booking && booking.move_to });
   return t ? t.line : '';
 }
 
@@ -1563,7 +1563,7 @@ function touchesSoFar(lead) {
         const st = copy.stepById(t.step);
         const d = (lead.steps_done || {})[t.step] || {};
         const failed = rc.FAILED_STATUSES.includes(d.delivery);
-        return (st ? st.label : t.step).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
+        return (st ? st.label : t.step === 'confirm' ? 'Booking confirm' : String(t.step || 'Sent')).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
       }
       if (t.kind === 'reply') return t.channel === 'sms' && rc.isStop(t.text) ? 'Texted STOP' : `Replied (${t.channel === 'sms' ? 'text' : 'email'})`;
       if (t.kind === 'call') return 'Call';

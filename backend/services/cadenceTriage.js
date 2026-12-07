@@ -71,7 +71,7 @@ function followUpDate(s, now = new Date()) {
 function ymd(d) { const p = z.parts(d, ET); return [p.y, p.m, p.d]; }
 
 /** Claude reads the reply: { category, defer_until, emotional, why, draft } or null. */
-async function classify(lead, text, { now = new Date(), lastSent = '', ask = '', proposed = null, channel = 'email', meeting = null } = {}) {
+async function classify(lead, text, { now = new Date(), lastSent = '', ask = '', proposed = null, channel = 'email', meeting = null, moveTo = null } = {}) {
   const p = z.parts(now, ET);
   const sms = channel === 'sms';
   // Shape of the draft: an email (greeting, sign-off) or a text (one or two sentences, neither).
@@ -79,7 +79,9 @@ async function classify(lead, text, { now = new Date(), lastSent = '', ask = '',
     ? `- This is a text message, so write a text back: one or two short sentences, under 300 characters, no greeting and no sign-off.`
     : `- Start with "${greeting(lead)}" then a blank line. End with a blank line, then "Best," and "Vincent" on its own line.`;
   // Next step: a call is already booked, or a call is what we're after.
-  const next = meeting
+  const next = moveTo
+    ? `- They asked to move their call to ${moveTo}, and Vincent's calendar is open then. He moves the invite with one tap before sending this. Say that time works and an updated invite is on its way. Don't offer other times.`
+    : meeting
     ? `- A call is already booked for ${meeting} ET. Don't offer times or ask for a call. Answer what they asked; if it needs a longer answer, say you'll cover it on the call.`
     : `- If a call is the next step, end the body with this exact question: ${ask}`;
   const prompt = `You help Vincent Catalano (VP of Growth, Story Group, a strategic communications and growth firm) answer replies from inbound leads who asked Story Group to reach out. Read the lead's reply, sort it, and draft Vincent's answer for him to approve. Nothing you write is sent without him.
@@ -131,13 +133,13 @@ Return only JSON: {"category": "...", "defer_until": "YYYY-MM-DD or null", "emot
 }
 
 /** Fill [PRICE] from the approved config and reject any other dollar figure. */
-function finishDraft(lead, c, ask, { channel = 'email', meeting = null } = {}) {
+function finishDraft(lead, c, ask, { channel = 'email', meeting = null, moveTo = null } = {}) {
   const sms = channel === 'sms';
   let draft = tidy(c.draft);
   const notes = [];
   // A fallback body when the model's draft can't be used (texts: no greeting or sign-off).
   const wrap = body => (sms ? body : `${greeting(lead)}\n\n${body}${signOff}`);
-  const tail = meeting ? '' : ` ${ask}`;
+  const tail = meeting || moveTo ? '' : ` ${ask}`;
   if (c.category === 'pricing' || /\[PRICE\]/.test(draft)) {
     const line = `${pricing.prLine('')} ${pricing.prFollow}`.replace(/^Fair question\. /, '');
     draft = /\[PRICE\]/.test(draft) ? draft.replace(/\[PRICE\]/g, line) : wrap(`${line}${tail}`);
@@ -168,7 +170,7 @@ function meetingLabel(lead, now = new Date()) {
  * Read one reply and hold a draft for Vincent. Never throws.
  * Returns { line, category, draft, gmail, task } where `line` is HTML for the reply card.
  */
-async function handle(lead, channel, text, { replyId = null, proposed = null } = {}) {
+async function handle(lead, channel, text, { replyId = null, proposed = null, moveTo = null } = {}) {
   if (!on()) return null;
   const cadence = require('./cadence');
   const slots = require('./cadenceSlots');
@@ -177,9 +179,10 @@ async function handle(lead, channel, text, { replyId = null, proposed = null } =
     const ask = timesAsk(offer ? slots.labels(offer) : null);
     const lastSent = ((lead.timeline || []).filter(e => e.kind === 'sent').pop() || {}).text || '';
     const meeting = meetingLabel(lead);
-    const c = await classify(lead, text, { lastSent, ask, proposed, channel, meeting });
+    const c = await classify(lead, text, { lastSent, ask, proposed, channel, meeting, moveTo });
     if (!c) return { line: '✍️ Couldn\'t read this reply for a draft. Answer it yourself.' };
-    const { draft, notes } = finishDraft(lead, c, ask, { channel, meeting });
+    const { draft, notes } = finishDraft(lead, c, ask, { channel, meeting, moveTo });
+    if (moveTo) notes.push(`the draft says ${moveTo} works: tap Move before you send it`);
     const long = isLong(text);
 
     // Defer: a dated task, so it comes back on that day.

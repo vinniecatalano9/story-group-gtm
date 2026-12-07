@@ -248,7 +248,7 @@ async function handleBookedReply(lead, text) {
     if (!c.new_at) return { kind: 'reschedule', line: `🔁 ${nameHtml} wants to move the call but didn't name a time. ${stillOn}` };
     const newLabel = fullLabel(c.new_at);
     const blocker = moveBlocker(c.new_at);
-    if (blocker) return { kind: 'reschedule', line: `🔁 ${nameHtml} asked to move the call to <b>${newLabel} ET</b> (${blocker}, so not booked). ${stillOn}` };
+    if (blocker) return { kind: 'reschedule', line: `🔁 ${nameHtml} asked to move the call to <b>${newLabel} ET</b> (${blocker}, so not booked). ${stillOn}`, proposed: `${newLabel} ET, ${blocker}` };
     if (!SCRIPT_URL() || !SECRET()) return { kind: 'reschedule', line: `🔁 ${nameHtml} asked to move the call to <b>${newLabel} ET</b>. Auto-booking isn't set up, so move it yourself. ${stillOn}` };
     // Held for Vincent (12/6): a Move button, never moved on its own unless AUTOBOOK_AUTO_MOVE=on.
     if (MODE() === 'auto' && process.env.AUTOBOOK_AUTO_MOVE === 'on') {
@@ -258,7 +258,13 @@ async function handleBookedReply(lead, text) {
         return { done: true, kind: 'reschedule', line: `🔁 <b>Moved to ${newLabel} ET</b> at their request. New invite sent${r.invited ? ` to ${r.invited}` : ''}. ${old} Reminders reset for the new time.` };
       }
       if (r.status === 'taken') r.next = await nextOpen(lead.email);
-      return { kind: 'reschedule', line: `${resultLine(r, newLabel, nameHtml).replace('picked', 'asked to move to')} ${stillOn}` };
+      return { kind: 'reschedule', line: `${resultLine(r, newLabel, nameHtml).replace('picked', 'asked to move to')} ${stillOn}`, proposed: r.status === 'taken' ? `${newLabel} ET, calendar busy` : `${newLabel} ET` };
+    }
+    // Busy then: no Move button, and the held draft offers open times instead (12/6 review).
+    const newEnd = new Date(c.new_at.getTime() + SLOT_MIN * 6e4);
+    const cal = await slots.calendarBusy(c.new_at, newEnd).catch(() => null);
+    if (cal && !cal.unreadable.length && cal.busy.some(b => c.new_at < b.end && newEnd > b.start)) {
+      return { kind: 'reschedule', line: `🔁 ${nameHtml} asked to move the call to <b>${newLabel} ET</b>, but you're busy then. The draft offers open times. ${stillOn}`, proposed: `${newLabel} ET, calendar busy` };
     }
     const token = crypto.randomBytes(18).toString('base64url');
     const ref = bookingsCol().doc();
@@ -267,6 +273,7 @@ async function handleBookedReply(lead, text) {
       kind: 'reschedule',
       line: `🔁 ${nameHtml} asked to move the call to <b>${newLabel} ET</b>. One tap books it and removes the ${cadence.esc(oldLabel)} invite. ${stillOn}`,
       button: { text: `🔁 Move to ${z.DOW[z.parts(c.new_at, ET).dow]} ${z.clock(c.new_at, ET)}`, url: `${PUBLIC_URL()}/api/cadence/book/${ref.id}?t=${token}` },
+      move_to: `${newLabel} ET`,
     };
   } catch (e) {
     console.warn('[autoBook] booked reply check failed:', e.message);

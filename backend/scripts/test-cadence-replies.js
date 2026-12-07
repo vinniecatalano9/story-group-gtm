@@ -68,6 +68,9 @@ ok(triage.meetingLabel({ ...lead, state: 'meeting', meeting_at: new Date(Date.no
 ok(triage.meetingLabel({ ...lead, state: 'replied', meeting_at: new Date(Date.now() + 864e5) }) === null, 'not in meeting state: no label');
 d = triage.finishDraft(booked, { category: 'pricing', draft: 'Sure, it is $7,000 a month.' }, ask, { meeting: ml });
 ok(!d.draft.includes(ask) && /\$10,000/.test(d.draft) && /Best,\nVincent$/.test(d.draft), 'booked lead pricing fallback: no times offered');
+d = triage.finishDraft(lead, { category: 'pricing', draft: 'Sure, $7,000.' }, ask, { moveTo: 'Wednesday 12/9 at 2:00pm ET' });
+ok(!d.draft.includes(ask) && /\$10,000/.test(d.draft), 'move request fallback: no other times offered');
+ok(/Booking confirm/.test(cadence.touchesSoFar({ timeline: [{ kind: 'sent', step: 'confirm', channel: 'email', at: new Date() }] })), 'sheet touches: confirm reads "Booking confirm"');
 ok(!triage.followUpDate('2027-03-01', now).guessed, 'March: dated task on 2027-03-01');
 ok(triage.followUpDate(null, now).guessed && triage.followUpDate(null, now).at > now, 'no date: 2 weeks out');
 ok(triage.followUpDate('2025-01-01', now).guessed, 'a past date is not trusted');
