@@ -328,7 +328,7 @@ async function setOutcome(email, outcome, { meeting_at, source = '', note = '' }
     track_started_at: new Date(), day1: o.track ? z.dayKey(z.parts(new Date(), lead.tz)) : null,
     blocked_reason: null, pending_approval: null, sheet_dirty: true, manual: !!manual,
     next_step: null, next_due_at: null, next_touch_label: manual ? 'Manual (Vincent)' : '',
-    no_show_marked: false, meeting_source: meetingAt ? source || null : null, meeting_at: meetingAt, meeting_label: meetingAt ? slots.slotLabel(meetingAt) + ' ET' : null,
+    no_show_marked: false, meeting_declined: false, meeting_source: meetingAt ? source || null : null, meeting_at: meetingAt, meeting_label: meetingAt ? slots.slotLabel(meetingAt) + ' ET' : null,
   };
   // The intro steps stay in steps_done; a new track's steps are fresh.
   if (o.track) {
@@ -371,6 +371,9 @@ function nextStep(lead) {
     if (step.skipWithoutEmail && !canEmail(lead)) return { step, skip: lead.email_bounced ? 'email bounced' : lead.email_bad ? 'email invalid' : emailHeld(lead) ? 'email held' : 'no email' };
     // GHL's calendar sends booking confirmations and reminders (11/18), so ours
     // only run for meetings we booked ourselves (autoBook's Google invite).
+    // They declined the invite (services/declineWatch.js, 12/7): no reminders and
+    // no no-show text for that call. Waits, not skipped, so a move brings them back.
+    if (lead.meeting_declined && (step.beforeMeetingMinutes || step.afterMeetingMinutes)) return { step, held: true, declined: true };
     if (step.ghlCalendarCovers && !/^auto-booked/i.test(lead.meeting_source || '')) return { step, skip: 'GHL calendar sends this' };
     const setAt = lead.send_at && toDate(lead.send_at[step.id]);
     if (setAt) return { step, due: setAt, ignoreWindow: true };
@@ -436,7 +439,7 @@ async function refreshNext(email) {
       return getLead(email);
     }
     if (n.held) {
-      const label = `${n.step.label}: email held, waiting on your OK`;
+      const label = n.declined ? 'Declined the invite: waiting on a new time' : `${n.step.label}: email held, waiting on your OK`;
       if (lead.next_step === n.step.id && lead.next_touch_label === label && !lead.next_due_at) return lead;
       await saveLead(email, { next_step: n.step.id, next_due_at: null, next_touch_label: label, sheet_dirty: true });
       return getLead(email);
@@ -1260,9 +1263,11 @@ async function checkReplies() {
   const out = { email: 0, sms: 0, sms_readable: null };
 
   // Email: anything from their address since the cadence started, not an auto-reply.
-  const emailLeads = touched.filter(l => l.email1_sent_at && realEmail(l));
+  // Email 1, or the check-in after a declined invite (a GHL-booked lead may never have had Email 1).
+  const firstMail = l => toDate(l.email1_sent_at) || toDate(l.checkin_sent_at);
+  const emailLeads = touched.filter(l => firstMail(l) && realEmail(l));
   if (emailLeads.length) {
-    const since = new Date(Math.min(...emailLeads.map(l => toDate(l.email1_sent_at).getTime())));
+    const since = new Date(Math.min(...emailLeads.map(l => firstMail(l).getTime())));
     const r = await gmailInbox({ op: 'replies', emails: emailLeads.map(l => l.email), since: since.toISOString().slice(0, 10) })
       .catch(e => ({ ok: false, error: e.message }));
     if (!r.ok) console.warn('[cadence] IMAP reply check failed:', r.error);
@@ -1762,6 +1767,10 @@ async function tick() {
   try {
     out.replies = await checkReplies();
     out.calls = await require('./cadenceCalls').checkCalls().catch(e => ({ error: e.message }));
+    // Guests who declined their invite and never wrote in get one check-in (12/7).
+    out.declines = await require('./declineWatch').run().catch(e => ({ error: e.message }));
+    const acted = ((out.declines && out.declines.results) || []).filter(x => !/^(waiting|already)/.test(x.status));
+    if (acted.length || (out.declines && out.declines.error)) console.log('[declineWatch]', JSON.stringify(out.declines.error ? out.declines : acted.map(x => `${x.email}: ${x.status}`)));
 
     // Approved cards waiting on a window or the Email 1 gap.
     const r = await sendApproved();

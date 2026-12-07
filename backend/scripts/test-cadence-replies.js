@@ -133,6 +133,32 @@ ok(autoBook.ownTimeBlocker(new Date('2026-12-12T17:00:00Z'), sun) === 'not a bus
   ok(/Sorry to hear/.test(a.draft) && !a.notes.some(n => /apology/.test(n)), 'sympathy is not an apology');
 }
 
+// Declined invites (Kathy Tarochione, 12/7): one check-in, reminders wait.
+{
+  const dw = require('../services/declineWatch');
+  const ev = (resp, extra = []) => ({ id: 'e1', title: 'Kathy T', start: '2026-12-08T16:30:00Z', organizerIsMe: true, attendees: [{ email: 'vincent@storygroup.io', self: true, response: 'accepted' }, { email: 'kathy@x.com', name: 'Kathy', response: resp }, ...extra] });
+  ok(dw.allDeclined(ev('declined')), 'guest declined: seen');
+  ok(!dw.allDeclined(ev('accepted')) && !dw.allDeclined(ev('needsAction')), 'accepted or no answer: left alone');
+  ok(!dw.allDeclined(ev('declined', [{ email: 'cfo@x.com', response: 'accepted' }])), 'one of two guests declined: the call is still on');
+  ok(dw.allDeclined(ev('declined', [{ email: 'michelle@storygroup.io', response: 'accepted' }])), 'teammates on the invite do not count as guests');
+  const kl = { first_name: 'Kathy', email: 'kathy@x.com', tz: 'America/Chicago', state: 'meeting', meeting_at: new Date('2026-12-08T16:30:00Z'), running: true, track: 'meeting', meeting_source: 'GHL calendar' };
+  ok(dw.sameMeeting(kl, ev('declined')) && !dw.sameMeeting({ ...kl, meeting_at: new Date('2026-12-09T16:30:00Z') }, ev('declined')) && !dw.sameMeeting({ ...kl, state: 'replied' }, ev('declined')), 'only the call the lead record still has');
+  const dec = new Date('2026-12-07T21:43:00Z');
+  ok(dw.wroteSince({ timeline: [{ kind: 'reply', reply_at: new Date('2026-12-07T21:45:00Z') }] }, dec), 'emailed right after declining: reply path owns it');
+  ok(dw.wroteSince({ timeline: [{ kind: 'reply', reply_at: new Date('2026-12-07T21:35:00Z') }] }, dec), 'emailed just before clicking No: still counts');
+  ok(!dw.wroteSince({ timeline: [{ kind: 'reply', reply_at: new Date('2026-12-07T15:00:00Z') }, { kind: 'sent', at: new Date('2026-12-07T21:50:00Z') }] }, dec), 'an old reply or our own email is not writing in');
+  const ask2 = 'Does Wednesday at 10:00am or 1:30pm CT work?';
+  const ce = dw.checkInEmail(kl, ask2);
+  ok(ce.startsWith('Hey Kathy,') && ce.includes(ask2) && ce.endsWith('Best,\nVincent') && !/sorry|apolog|[–—]| - /i.test(ce), 'check-in email: their times, no apology, no dashes');
+  const cs2 = dw.checkInSms(kl, ask2);
+  ok(cs2.startsWith('Hey Kathy,') && cs2.includes(ask2) && !/Best,|Vincent/.test(cs2), 'check-in text: no sign-off');
+  const future = { ...kl, meeting_at: new Date(Date.now() + 20 * 36e5), meeting_source: 'auto-booked from their reply', steps_done: { remind24_email: { status: 'skipped' } } };
+  let ns = cadence.nextStep({ ...future, meeting_declined: true });
+  ok(ns && ns.held && ns.declined && !ns.due && !ns.skip, 'declined call: reminders wait, nothing is skipped or due');
+  ns = cadence.nextStep(future);
+  ok(ns && ns.step.id === 'remind1_email' && ns.due && !ns.held, 'not declined: 1h reminder as before');
+}
+
 // Booking confirm
 const c = cadence.confirmText({ first_name: 'Ana' }, new Date('2026-12-08T20:30:00Z'), 'ana@x.com');
 ok(c.startsWith('Hey Ana,') && c.includes('Tuesday, December 8 at 3:30pm ET') && c.includes('Google Meet') && c.endsWith('Best,\nVincent') && !/[–—]/.test(c), 'confirm email names the day, time, invite; signed Vincent');

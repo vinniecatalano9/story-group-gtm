@@ -169,7 +169,9 @@ async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GI
   if (!enabled() && !dryRun) return { skipped: 'NOSHOW_WATCH=off' };
   if (!ghl.isConfigured()) return { skipped: 'GHL not configured' };
   const events = (await calendar.getEventsStartedBetween(new Date(now - windowMin * 60e3), new Date(now - WAIT_MIN * 60e3)))
-    .filter(e => e.organizerIsMe && !INTERNAL_TITLES.test(e.title) && prospectsOf(e).length && !e.attendees.some(a => a.self && a.response === 'declined'));
+    .filter(e => e.organizerIsMe && !INTERNAL_TITLES.test(e.title) && prospectsOf(e).length && !e.attendees.some(a => a.self && a.response === 'declined')
+      // Every guest declined the invite: not a no-show (the decline watch checks in with them, 12/7).
+      && !prospectsOf(e).every(a => a.response === 'declined'));
   if (!events.length) return { checked: 0, results: [] };
 
   const ctx = { recent: await fireflies.getRecentTranscripts(30).catch(() => []), active: await activeFirefliesMeetings() };

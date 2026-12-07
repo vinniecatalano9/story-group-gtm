@@ -418,7 +418,7 @@ function peopleFromNote(note) {
  * Events that STARTED between timeMin and timeMax (Dates), with attendees,
  * their response, description and Meet link. For the no-show watch.
  */
-async function getEventsStartedBetween(timeMin, timeMax) {
+async function getEventsStartedBetween(timeMin, timeMax, { maxResults = 50 } = {}) {
   const calId = CALENDAR_ID();
   if (!calId) return [];
   const res = await getCalendar().events.list({
@@ -427,12 +427,13 @@ async function getEventsStartedBetween(timeMin, timeMax) {
     timeMax: timeMax.toISOString(),
     singleEvents: true,
     orderBy: 'startTime',
-    maxResults: 50,
+    maxResults,
   });
   return (res.data.items || [])
     .filter(e => e.status !== 'cancelled' && e.start?.dateTime)
     .map(e => ({
       id: e.id,
+      updated: e.updated || null,
       title: e.summary || '',
       start: e.start.dateTime,
       end: e.end?.dateTime || null,

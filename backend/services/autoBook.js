@@ -265,7 +265,8 @@ async function handleBookedReply(lead, text) {
     if (MODE() === 'auto' && process.env.AUTOBOOK_AUTO_MOVE === 'on') {
       const r = await book(lead.email, c.new_at, { source: 'their reschedule email', replace: true });
       if (r.status === 'booked') {
-        const old = r.old_removed === true ? 'The old invite is removed (Google told them).' : r.old_removed ? `Couldn't remove the ${cadence.esc(oldLabel)} invite (${cadence.esc(r.old_removed)}), delete it yourself.` : '';
+        const old = r.old_removed === true ? 'The old invite is removed (Google told them).' : r.old_removed ? `Couldn't remove the ${cadence.esc(oldLabel)} invite (${cadence.esc(r.old_removed)}), delete it yourself.`
+          : `The ${cadence.esc(oldLabel)} call wasn't booked by the bot (GHL calendar or by hand), so cancel that one yourself.`;
         return { done: true, at: r.at, invited: r.invited, kind: 'reschedule', line: `🔁 <b>Moved to ${newLabel} ET</b> at their request. New invite sent${r.invited ? ` to ${r.invited}` : ''}. ${old} Reminders reset for the new time.` };
       }
       if (r.status === 'taken') r.next = await nextOpen(lead.email);
