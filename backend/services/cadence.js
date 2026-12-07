@@ -54,6 +54,8 @@ const emailHeld = l => !emailDead(l) && !!l.email_hold && l.email_override !== '
 const canEmail = l => !emailDead(l) && !emailHeld(l);
 // SMS consent from the Nutshell form note (services/leadForm.js; on with SMS_CONSENT_RULE=on).
 const canText = l => !!l.phone && !l.email_only && !l.sms_failed && l.state !== 'opted_out' && require('./leadForm').canTextConsent(l);
+// Quiet time after a booking (invite + confirm) before any meeting reminder (12/6).
+const CONFIRM_GAP_MIN = 60;
 const leadsCol = () => db().collection('ad_leads');
 const approvalsCol = () => db().collection('cadence_approvals');
 const metaDoc = id => db().collection('cadence_meta').doc(id);
@@ -376,6 +378,10 @@ function nextStep(lead) {
     if (step.beforeMeetingMinutes) {
       due = new Date(toDate(lead.meeting_at).getTime() - step.beforeMeetingMinutes * 6e4);
       if (due.getTime() < Date.now() - 30 * 6e4) return { step, skip: 'meeting reminder time passed' };
+      // They got the invite and the booking confirm when they booked (12/6): a
+      // reminder due less than an hour after that is one message too many.
+      const bookedAt = lead.booking && toDate(lead.booking.booked_at);
+      if (bookedAt && due.getTime() - bookedAt.getTime() < CONFIRM_GAP_MIN * 6e4) return { step, skip: 'booked less than an hour before this reminder' };
       return { step, due, ignoreWindow: true };
     }
     if (step.afterMeetingMinutes) {

@@ -71,6 +71,19 @@ ok(!d.draft.includes(ask) && /\$10,000/.test(d.draft) && /Best,\nVincent$/.test(
 d = triage.finishDraft(lead, { category: 'pricing', draft: 'Sure, $7,000.' }, ask, { moveTo: 'Wednesday 12/9 at 2:00pm ET' });
 ok(!d.draft.includes(ask) && /\$10,000/.test(d.draft), 'move request fallback: no other times offered');
 ok(/Booking confirm/.test(cadence.touchesSoFar({ timeline: [{ kind: 'sent', step: 'confirm', channel: 'email', at: new Date() }] })), 'sheet touches: confirm reads "Booking confirm"');
+// A reminder never lands within an hour of the booking confirm (12/6).
+const mk = hoursOut => ({ email: 'a@x.com', running: true, track: 'meeting', steps_done: {}, meeting_source: 'auto-booked from their reply',
+  meeting_at: new Date(Date.now() + hoursOut * 36e5), booking: { booked_at: new Date() } });
+let ns = cadence.nextStep(mk(24.3));
+ok(ns.step.id === 'remind24_email' && /less than an hour/.test(ns.skip || ''), 'booked 24.3h out: 24h reminder skipped (would land 18 min after the confirm)');
+ns = cadence.nextStep(mk(30));
+ok(ns.step.id === 'remind24_email' && ns.due && !ns.skip, 'booked 30h out: 24h reminder still goes');
+ns = cadence.nextStep({ ...mk(1.5), steps_done: { remind24_email: { status: 'skipped' } } });
+ok(ns.step.id === 'remind1_email' && /less than an hour/.test(ns.skip || ''), 'booked 90 min out: 1h reminder skipped');
+ns = cadence.nextStep({ ...mk(5), steps_done: { remind24_email: { status: 'skipped' } } });
+ok(ns.step.id === 'remind1_email' && ns.due && !ns.skip, 'booked 5h out: 1h reminder still goes');
+ns = cadence.nextStep({ ...mk(30), meeting_source: 'GHL calendar' });
+ok(/GHL calendar sends this/.test(ns.skip || ''), 'GHL calendar booking: our reminders stay off');
 ok(!triage.followUpDate('2027-03-01', now).guessed, 'March: dated task on 2027-03-01');
 ok(triage.followUpDate(null, now).guessed && triage.followUpDate(null, now).at > now, 'no date: 2 weeks out');
 ok(triage.followUpDate('2025-01-01', now).guessed, 'a past date is not trusted');
