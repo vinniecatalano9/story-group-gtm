@@ -1120,6 +1120,63 @@ function confirmSms(lead, at, invited) {
   return `Perfect${first}, you're all set for ${longWhen(at, lead)}.${invited ? ' The invite with the Google Meet link is in your email.' : " I'll give you a call then."} Talk soon!`;
 }
 
+// ── A yes with no time picked (Vincent, 12/8) ───────────────────────────────
+// "Yes Wednesday works" against two Wednesday times (Olivia Sserabira) used to
+// be held for him. Now the question goes out on its own, in the channel they
+// wrote on: "Great. Which is better for you Wednesday, 10:30am or 1:00pm ET?"
+// Asked once: another yes with no pick inside WHICH_ONCE_DAYS is held for him.
+const WHICH_ONCE_DAYS = 3;
+const WHICH_MAX = 3;
+
+/** "Which is better for you Wednesday, 10:30am or 1:00pm ET?" in the lead's zone; one time: "Does Wednesday at 1:00pm ET work for you?" */
+function whichQuestion(lead, times, now = new Date()) {
+  const tz = z.leadTz(lead);
+  const ts = times.map(toDate).filter(Boolean).sort((a, b) => a - b).slice(0, WHICH_MAX);
+  const zone = z.zoneName(tz);
+  if (ts.length === 1) return `Does ${slots.dayLabel(ts[0], now, tz)} at ${z.clock(ts[0], tz)} ${zone} work for you?`;
+  const days = [];
+  for (const t of ts) {
+    const day = slots.dayLabel(t, now, tz);
+    const g = days.find(d => d.day === day);
+    if (g) g.clocks.push(z.clock(t, tz)); else days.push({ day, clocks: [z.clock(t, tz)] });
+  }
+  if (days.length === 1) return `Which is better for you ${days[0].day}, ${days[0].clocks.join(' or ')} ${zone}?`;
+  return `Which is better for you, ${days.map(d => `${d.day} at ${d.clocks.join(' or ')}`).join(' or ')} ${zone}?`;
+}
+function whichText(lead, times, now = new Date()) {
+  const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
+  return `${hello}\n\nGreat. ${whichQuestion(lead, times, now)}\n\nBest,\nVincent`;
+}
+function whichSms(lead, times, now = new Date()) {
+  return `Great. ${whichQuestion(lead, times, now)}`;
+}
+
+/**
+ * Send the "which time?" question. Returns a card line when it went out,
+ * { failed } when the send failed, or null when it shouldn't go on its own
+ * (asked already, or no way to reach them in that channel).
+ */
+async function askWhich(lead, channel, times, replyId) {
+  const fresh = await getLead(lead.email);
+  const asked = toDate(fresh.which_asked_at);
+  if (asked && Date.now() - asked.getTime() < WHICH_ONCE_DAYS * 864e5) return null;
+  const sms = channel === 'sms';
+  if (sms ? !canText(fresh) : !realEmail(fresh) || !canEmail(fresh)) return null;
+  const text = sms ? whichSms(fresh, times) : whichText(fresh, times);
+  try {
+    if (sms) await sendThreadText(fresh, { text, step: 'which' });
+    else await sendThreadEmail(fresh, { text, step: 'which', inReplyTo: replyId });
+  } catch (e) {
+    return { failed: e.message };
+  }
+  const asked_times = times.map(toDate).sort((a, b) => a - b).slice(0, WHICH_MAX);
+  await saveLead(fresh.email, { which_asked_at: new Date(), which_times: asked_times });
+  // Hold them again so nobody else is offered these while they choose.
+  await slots.holdOffer(null, { key: holdKey(fresh.email), name: fullName(fresh), only: asked_times }).catch(() => {});
+  const test = sms ? process.env.CADENCE_REPLY_TEST_SMS : process.env.CADENCE_REPLY_TEST_TO;
+  return `${sms ? '💬' : '✉️'} Asked which time works, sent ${sms ? 'as a text' : 'in their email thread'}${test ? ` (TEST: ${test === 'dry' ? 'dry run, nothing sent' : `went to ${esc(test)}`})` : ''}:\n<pre>${esc(text)}</pre>`;
+}
+
 /** Send one text to the lead now. CADENCE_REPLY_TEST_SMS sends it to that number instead; "dry" logs it and sends nothing. */
 async function sendThreadText(lead, { text, step = 'reply' }) {
   const testTo = process.env.CADENCE_REPLY_TEST_SMS;
@@ -1130,7 +1187,7 @@ async function sendThreadText(lead, { text, step = 'reply' }) {
   if (rc.FAILED_STATUSES.includes(r.messageStatus)) throw new Error(`RingCentral: text ${r.messageStatus}`);
   if (testTo) return null;
   await addTimeline(lead.email, timelineEntry('sent', { step, channel: 'sms', text }));
-  await logToNutshell(lead, `${shortDate(new Date(), lead.tz)} Booking confirm sent (text)\n\n${text}`, { contacted: true });
+  await logToNutshell(lead, `${shortDate(new Date(), lead.tz)} ${step === 'confirm' ? 'Booking confirm' : 'Reply'} sent (text)\n\n${text}`, { contacted: true });
   return String(r.id);
 }
 
@@ -1158,8 +1215,15 @@ async function followThrough(lead, channel, text, booking, replyId) {
       return `⚠️ Booked, but the confirm email failed (${esc(e.message)}). Send them a quick note.`;
     }
   }
+  // A yes with no time picked: ask which one, on its own (Vincent, 12/8).
+  let failed = '';
+  if (booking && booking.which && booking.which.length) {
+    const asked = await askWhich(lead, channel, booking.which, replyId);
+    if (typeof asked === 'string') return asked;
+    if (asked && asked.failed) failed = `⚠️ The "which time" note failed (${esc(asked.failed)}), so here's a draft instead.`;
+  }
   const t = await require('./cadenceTriage').handle(lead, channel, text, { replyId, proposed: booking && booking.proposed, moveTo: booking && booking.move_to });
-  return t ? t.line : '';
+  return [failed, t ? t.line : ''].filter(Boolean).join('\n');
 }
 
 /** After an auto-move: the short "moved" note to the lead. Returns a line for the card. */
@@ -1605,7 +1669,7 @@ function touchesSoFar(lead) {
         const st = copy.stepById(t.step);
         const d = (lead.steps_done || {})[t.step] || {};
         const failed = rc.FAILED_STATUSES.includes(d.delivery);
-        return (st ? st.label : t.step === 'confirm' ? 'Booking confirm' : String(t.step || 'Sent')).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
+        return (st ? st.label : t.step === 'confirm' ? 'Booking confirm' : t.step === 'which' ? 'Asked which time' : String(t.step || 'Sent')).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
       }
       if (t.kind === 'reply') return t.channel === 'sms' && rc.isStop(t.text) ? 'Texted STOP' : `Replied (${t.channel === 'sms' ? 'text' : 'email'})`;
       if (t.kind === 'call') return 'Call';
@@ -1856,5 +1920,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
-  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText,
+  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough,
 };

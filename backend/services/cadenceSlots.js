@@ -279,4 +279,4 @@ async function openTimes({ days = LOOKAHEAD_DAYS } = {}) {
   return out;
 }
 
-module.exports = { planOffer, holdOffer, releaseHolds, releaseHoldsExcept, labels, slotLabel, dayLabel, calendarBusy, openTimes, CALENDARS };
+module.exports = { planOffer, holdOffer, releaseHolds, releaseHoldsExcept, activeHolds, labels, slotLabel, dayLabel, calendarBusy, openTimes, CALENDARS };

@@ -81,7 +81,11 @@ async function offeredTimes(lead) {
   return [...seen.values()].sort((x, y) => x.at - y.at);
 }
 
-/** Claude reads the reply against the offered times: { at, why } or null. */
+/**
+ * Claude reads the reply against the offered times: { at, why } when it books
+ * one, { which: [options], why } when it's a yes that doesn't pick between
+ * times ("yes Wednesday works" with two Wednesday times, Olivia 12/8), else null.
+ */
 async function matchReply(text, options, now = new Date(), tz = ET) {
   if (!options.length || !String(text || '').trim()) return null;
   const letters = 'ABCDEFGHIJ';
@@ -100,17 +104,47 @@ ${String(text).slice(0, 1500)}
 REPLY>>>
 
 Rules:
-- The reply clearly accepts one offered time ("Thursday at 10 works", "2pm is good", "the morning one", "yes that works" when only one time was offered): pick that letter.
-- They say any or either time works, with no preference: pick the earliest letter.
-- They propose a different time or day, ask to reschedule, sound unsure, decline, only ask a question, or don't accept a time: null.
-- The time they name fits two letters and the day isn't clear: null.
+- The reply clearly accepts one offered time ("Thursday at 10 works", "2pm is good", "the morning one", "yes that works" when only one time was offered, "Wednesday works" when only one Wednesday time was offered): pick that letter.
+- They say any, either or both times work, with no preference: pick the earliest letter.
+- They say yes to a call, or that a day works, but don't choose between two or more offered times ("yes", "sounds good", "yes Wednesday works" when two Wednesday times were offered): pick null, and put every letter that fits what they said in "which" (a bare yes: all of them; "Wednesday works": the Wednesday ones).
+- They propose a different time or day, ask to reschedule, sound unsure, decline, only ask a question, or don't accept a time: null, and "which" empty.
+- The time they name fits two letters and the day isn't clear: null, and "which" those two letters.
 - A question alongside a clear yes still counts as a yes.
+- "which" is only for a yes that leaves two or more times open. When what they said fits exactly one offered time ("morning please" with one morning time), that is a pick, and "which" is empty.
 
-Return only JSON: {"pick": "A" or null, "why": "a few words"}`;
+Return only the JSON, with nothing after it: {"pick": "A" or null, "which": ["A", "B"] or [], "why": "a few words"}`;
   const r = await require('./claude').claudeJSON(prompt, { model: 'sonnet', timeout: 90000 });
+  const why = String((r && r.why) || '').slice(0, 200);
   const i = r && typeof r.pick === 'string' ? letters.indexOf(r.pick.trim().toUpperCase()) : -1;
-  if (i < 0 || i >= opts.length) return null;
-  return { at: opts[i].at, why: String(r.why || '').slice(0, 200) };
+  if (i >= 0 && i < opts.length) return { at: opts[i].at, why };
+  const which = (r && Array.isArray(r.which) ? r.which : [])
+    .map(l => letters.indexOf(String(l).trim().toUpperCase()))
+    .filter((j, k, all) => j >= 0 && j < opts.length && all.indexOf(j) === k)
+    .map(j => opts[j]);
+  // One time that fits what they said is a pick, same as "yes that works" to a single offer.
+  if (which.length === 1) return { at: which[0].at, why };
+  return which.length ? { which, why } : null;
+}
+
+/**
+ * A yes with no time picked (Vincent, 12/8: "if someone says just yes, ask
+ * them which one"). Keeps the times still worth asking about: an hour or more
+ * out, free on the calendar, and not held for another lead. Returns
+ * { which: [Date], line } or null when none are left (the reply is then held
+ * for Vincent with fresh times, as before).
+ */
+async function whichTimes(lead, m, nameHtml) {
+  const soonest = Date.now() + MIN_AHEAD_MIN * 6e4;
+  let times = m.which.map(o => toDate(o.at)).filter(t => t && t.getTime() >= soonest).sort((a, b) => a - b);
+  if (!times.length) return null;
+  const end = new Date(times[times.length - 1].getTime() + SLOT_MIN * 6e4);
+  const { busy } = await slots.calendarBusy(times[0], end).catch(() => ({ busy: [] }));
+  const key = `cadence:${lead.email}`;
+  const holds = await slots.activeHolds().catch(() => []);
+  const taken = list => t => list.some(b => t < b.end && new Date(t.getTime() + SLOT_MIN * 6e4) > b.start);
+  times = times.filter(t => !taken(busy)(t) && !taken(holds.filter(h => h.key && h.key !== key))(t));
+  if (!times.length) return null;
+  return { which: times, line: `🕒 ${nameHtml} said yes but didn't pick a time${m.why ? ` (${require('./cadence').esc(m.why)})` : ''}.` };
 }
 
 async function callScript(body) {
@@ -322,6 +356,7 @@ async function handleReply(lead, text) {
     if (MODE() === 'off') return null;
     const options = await offeredTimes(lead);
     const m = await matchReply(text, options, new Date(), z.leadTz(lead));
+    if (m && m.which) return (await whichTimes(lead, m, nameHtml)) || await theirOwnTime(lead, text, nameHtml);
     if (!m) return await theirOwnTime(lead, text, nameHtml);
     const label = fullLabel(m.at);
     if (m.at.getTime() < Date.now() + MIN_AHEAD_MIN * 6e4) return { line: resultLine({ status: 'too_soon' }, label, nameHtml) };
@@ -418,4 +453,4 @@ async function confirmBooking(id, t) {
   return { ...r, label: fullLabel(b.at), name: b.name };
 }
 
-module.exports = { MODE, check, offeredTimes, matchReply, proposedTime, ownTimeBlocker, book, handleReply, handleBookedReply, classifyBookedReply, moveBlocker, cancelEvent, loadBooking, confirmBooking, fullLabel, resultLine };
+module.exports = { MODE, check, offeredTimes, matchReply, whichTimes, proposedTime, ownTimeBlocker, book, handleReply, handleBookedReply, classifyBookedReply, moveBlocker, cancelEvent, loadBooking, confirmBooking, fullLabel, resultLine };

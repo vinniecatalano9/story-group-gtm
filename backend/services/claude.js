@@ -125,9 +125,34 @@ async function claudeJSON(prompt, options = {}) {
   try {
     return JSON.parse(jsonStr);
   } catch (e) {
+    // The model sometimes writes its JSON, then a line of second thoughts and
+    // a corrected JSON ("Wednesday afternoon works", 12/8). Take the last whole
+    // JSON value in the text: the corrected one, or the only one.
+    const last = lastJson(raw);
+    if (last !== undefined) return last;
     console.error('[claude] Failed to parse JSON:', jsonStr.substring(0, 200));
     throw new Error(`Claude returned invalid JSON: ${e.message}`);
   }
+}
+
+/** The last complete top-level {...} or [...] in the text that parses, or undefined. */
+function lastJson(text) {
+  const s = String(text || '');
+  const found = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '{' && s[i] !== '[') continue;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let j = i; j < s.length; j++) {
+      const ch = s[j];
+      if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+      if (ch === '"') inStr = true;
+      else if (ch === '{' || ch === '[') depth++;
+      else if (ch === '}' || ch === ']') { depth--; if (depth === 0) { end = j; break; } }
+    }
+    if (end < 0) continue;
+    try { found.push(JSON.parse(s.slice(i, end + 1))); i = end; } catch (_) { /* not JSON here, keep scanning */ }
+  }
+  return found.length ? found[found.length - 1] : undefined;
 }
 
 /**
@@ -153,4 +178,4 @@ async function claudeWebJSON(prompt, { timeout = 240000, model = 'sonnet' } = {}
   }
 }
 
-module.exports = { claudePrompt, claudeJSON, claudeWebJSON };
+module.exports = { claudePrompt, claudeJSON, claudeWebJSON, lastJson };
