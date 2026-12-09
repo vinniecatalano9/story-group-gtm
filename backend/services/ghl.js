@@ -472,7 +472,7 @@ async function ownerOf({ email, phone } = {}) {
 
 module.exports = {
   isConfigured, on, api, USERS, ME, userName, dealPipelineIds,
-  pipeline, stageFor, stageNames, checkConfig, intakePipelineIds,
+  pipeline, pipelines, stageFor, stageNames, checkConfig, intakePipelineIds,
   findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
   searchOpps, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
   pushScorecard, tasksDue, addTask, oppsSince, ownerOf, contactUrl, oppUrl,
