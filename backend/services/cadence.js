@@ -211,6 +211,8 @@ async function updateLead(email, patch) {
 async function noShowRebook(email, { dryRun = false } = {}) {
   const lead = await getLead(String(email || '').toLowerCase());
   if (!lead || lead.track !== 'meeting' || !lead.meeting_at || !/^auto-booked/i.test(lead.meeting_source || '')) return null;
+  // They wrote back to cancel or move it (state leaves 'meeting'): not a no-show, Vincent has the thread.
+  if (lead.state !== 'meeting') return 'they replied about this call, so no rebook email';
   if (String(process.env.NOSHOW_REBOOK || 'on').toLowerCase() === 'off') return 'rebook email is off (NOSHOW_REBOOK)';
   const meetingKey = toDate(lead.meeting_at).toISOString();
   if (lead.noshow_rebook_for === meetingKey) return 'rebook email already sent';
