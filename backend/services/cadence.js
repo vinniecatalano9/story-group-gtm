@@ -199,6 +199,39 @@ async function updateLead(email, patch) {
   return getLead(email);
 }
 
+/**
+ * A no-show on a call the bot booked from a reply (Google invite, no GHL
+ * appointment): GHL's rebook email can't fire for it, so send ours in their
+ * thread, with his approved no-show wording and the soonest open times, and
+ * hold those times so their pick books itself (Judy Cook, 12/9).
+ * Called by cron/noshow-watch.js once it's sure nobody showed. Sends once per
+ * meeting. NOSHOW_REBOOK=off turns it off. Returns a short result line or null
+ * when this isn't a bot-booked cadence call.
+ */
+async function noShowRebook(email, { dryRun = false } = {}) {
+  const lead = await getLead(String(email || '').toLowerCase());
+  if (!lead || lead.track !== 'meeting' || !lead.meeting_at || !/^auto-booked/i.test(lead.meeting_source || '')) return null;
+  if (String(process.env.NOSHOW_REBOOK || 'on').toLowerCase() === 'off') return 'rebook email is off (NOSHOW_REBOOK)';
+  const meetingKey = toDate(lead.meeting_at).toISOString();
+  if (lead.noshow_rebook_for === meetingKey) return 'rebook email already sent';
+  if (!canEmail(lead)) return 'no working email, so no rebook email';
+  const offer = await slots.planOffer({ key: holdKey(lead.email), soonest: true });
+  const l = slots.labels(offer, new Date(), z.leadTz(lead));
+  const picks = [offer.am, offer.pm].filter(Boolean);
+  if (!picks.length || !l.day) return 'no open times this week, so no rebook email';
+  const times = `${l.day} at ${[l.am, l.pm].filter(Boolean).join(' or ')} ${l.zone}`;
+  const hello = copy.nameInDoubt(lead) ? 'Hello,' : `Hey ${String(lead.greet_name || lead.first_name || '').trim()},`;
+  const text = `${hello}\n\nLooks like we missed each other, happens. I've got ${times}. Which works?\n\nBest,\nVincent`;
+  if (dryRun) return `WOULD send the rebook email (${times})`;
+  await sendThreadEmail(lead, { text, step: 'noshow_email' });
+  await slots.holdOffer(offer, { key: holdKey(lead.email), name: fullName(lead), only: picks });
+  // The no-show text card would say the same thing twice.
+  const done = (lead.steps_done || {}).noshow ? {} : { 'steps_done.noshow': { status: 'skipped', reason: 'rebook email sent', at: new Date() } };
+  await saveLead(lead.email, { noshow_rebook_for: meetingKey, noshow_rebook_at: new Date(), sheet_dirty: true, ...done });
+  await addTimeline(lead.email, timelineEntry('outcome', { outcome: 'no_show', text: 'No-show: rebook email sent' }));
+  return `rebook email sent in their thread (${times}), times held`;
+}
+
 /** Vincent marks a no-show: the no-show text is due now. */
 async function markNoShow(email) {
   const lead = await getLead(email);
@@ -1074,7 +1107,10 @@ async function block(lead, reason) {
 async function sendThreadEmail(lead, { text, step = 'reply', inReplyTo = null, subject = null }) {
   const testTo = process.env.CADENCE_REPLY_TEST_TO;
   const thread = lead.thread || null;
-  const refs = [...((thread && thread.references) || []), ...(inReplyTo ? [inReplyTo] : [])];
+  // Ids can carry a line break from a folded header (Judy Cook, 12/9): strip it.
+  const cleanId = x => String(x || '').replace(/\s+/g, '');
+  inReplyTo = cleanId(inReplyTo) || null;
+  const refs = [...((thread && thread.references) || []), ...(inReplyTo ? [inReplyTo] : [])].map(cleanId).filter(Boolean);
   const r = await require('./mailer').sendAsVincent({
     to: testTo || lead.email,
     subject: `${testTo ? `[TEST for ${lead.email}] ` : ''}${subject || threadReply(lead)}`,
@@ -1937,5 +1973,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
-  addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough,
+  noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough,
 };

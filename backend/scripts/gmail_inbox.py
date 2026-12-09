@@ -86,8 +86,8 @@ def replies(req):
                 date = parsedate_to_datetime(msg.get("Date")).isoformat()
             except Exception:
                 date = None
-            out.append({"from": sender, "subject": subj, "date": date, "message_id": msg.get("Message-ID", ""),
-                        "in_reply_to": msg.get("In-Reply-To", ""), "snippet": text_of(msg), "auto": auto})
+            out.append({"from": sender, "subject": subj, "date": date, "message_id": "".join(msg.get("Message-ID", "").split()),
+                        "in_reply_to": "".join(msg.get("In-Reply-To", "").split()), "snippet": text_of(msg), "auto": auto})
     m.logout()
     return {"ok": True, "messages": out}
 

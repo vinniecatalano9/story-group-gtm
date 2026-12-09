@@ -21,13 +21,14 @@ def main():
     msg = EmailMessage()
     msg["From"] = login["email"]
     msg["To"] = req["to"]
-    msg["Subject"] = req["subject"]
+    msg["Subject"] = " ".join(str(req["subject"]).split())
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=login["email"].split("@")[1])
     if req.get("in_reply_to"):
-        msg["In-Reply-To"] = req["in_reply_to"]
+        msg["In-Reply-To"] = "".join(str(req["in_reply_to"]).split())
     if req.get("references"):
-        msg["References"] = " ".join(req["references"])
+        # A folded header can leave a line break inside a stored id (Judy Cook, 12/9).
+        msg["References"] = " ".join(x for x in ("".join(str(r).split()) for r in req["references"]) if x)
     msg.set_content(req["body"])
     m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=60)
     m.login(login["email"], login["password"])

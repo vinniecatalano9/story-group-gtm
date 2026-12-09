@@ -152,10 +152,17 @@ async function checkOne(event, ctx, { dryRun }) {
     if (ageMin < 45) return { ...base, verdict: 'wait' };
     return { ...base, verdict: 'unsure', action: 'Fireflies never joined the Meet, so I can\'t tell if you talked. Nothing was marked or sent' };
   }
-  if (!contact) return { ...base, verdict: 'noshow', action: 'no GHL contact: nothing sent' };
+  // A call the bot booked from a reply has no GHL appointment, so GHL's rebook
+  // email can't fire: the cadence sends its own (12/9).
+  const ownRebook = async () => require('../services/cadence').noShowRebook(emails[0], { dryRun }).catch(e => `rebook email failed (${e.message})`);
+  if (!contact) return { ...base, verdict: 'noshow', action: (await ownRebook()) || 'no GHL contact: nothing sent' };
 
   const appt = await findAppointment(contact.id, event).catch(() => null);
-  if (!appt) return { ...base, verdict: 'noshow', contactId: contact.id, action: 'no GHL appointment (booked outside GHL): no email went out' };
+  if (!appt) {
+    const rb = await ownRebook();
+    const deal = rb && !dryRun && /sent/.test(rb) ? await moveDealToNoShow(contact.id).catch(e => [`deal not moved (${e.message})`]) : [];
+    return { ...base, verdict: 'noshow', contactId: contact.id, action: rb ? `booked by the bot, not in GHL: ${rb}${deal.length ? '; ' + deal.join(', ') : ''}` : 'no GHL appointment (booked outside GHL): no email went out' };
+  }
   if (appt.assignedUserId && appt.assignedUserId !== ghl.ME()) return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment belongs to ${ghl.userName(appt.assignedUserId)}: left alone` };
   if (['noshow', 'showed', 'cancelled', 'invalid'].includes(appt.appointmentStatus)) return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment already ${appt.appointmentStatus}` };
   if (dryRun) return { ...base, verdict: 'noshow', contactId: contact.id, action: `WOULD mark appointment ${appt.id} noshow (GHL rebook email + task) and move the deal` };
