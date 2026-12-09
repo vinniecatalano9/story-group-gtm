@@ -1320,10 +1320,25 @@ async function imapStreak(ok, error) {
   }
 }
 
+const BOOKED_WATCH_DAYS = 3;
+/** A booked lead whose call is ahead or was in the last few days. */
+function bookedWatch(l, now = new Date()) {
+  const at = l && l.state === 'meeting' ? toDate(l.meeting_at) : null;
+  return !!at && at.getTime() > now.getTime() - BOOKED_WATCH_DAYS * 864e5;
+}
+/** Only act on a booked lead's message from the last 2 days: older ones were already handled by hand. */
+function fresh(at, now = new Date()) {
+  const d = toDate(at) || new Date(at);
+  return !isNaN(d) && now.getTime() - d.getTime() < 2 * 864e5;
+}
+
 /** Look for email and text replies from every lead that's had a touch. */
 async function checkReplies() {
   const all = await listLeads();
-  const touched = all.filter(l => l.running || l.state === 'replied');
+  // A booked lead stops "running" once its last reminder is sent, but the
+  // reminder asks "Still good?", so keep reading them until a few days after
+  // the call (Sheri Johnson's "no longer a good time" went unseen, 12/9).
+  const touched = all.filter(l => l.running || l.state === 'replied' || bookedWatch(l));
   const out = { email: 0, sms: 0, sms_readable: null };
 
   // Email: anything from their address since the cadence started, not an auto-reply.
@@ -1349,6 +1364,7 @@ async function checkReplies() {
       if (m.auto) { await addTimeline(lead.email, timelineEntry('note', { text: `Auto-reply (not counted): ${m.subject}` })); continue; }
       if (lead.running) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
       else if (lead.state === 'replied') { await onLaterReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
+      else if (bookedWatch(lead) && fresh(m.date)) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
     }
   }
 
@@ -1373,7 +1389,7 @@ async function checkReplies() {
   }
 
   // Texts: every inbound text since the oldest running lead was tagged.
-  const smsLeads = all.filter(l => l.phone && (l.running || l.state === 'replied'));
+  const smsLeads = all.filter(l => l.phone && (l.running || l.state === 'replied' || bookedWatch(l)));
   const rc = require('./ringcentral');
   if (rc.isConfigured()) {
     const since = smsLeads.length ? new Date(Math.min(...smsLeads.map(l => toDate(l.tagged_at || l.track_started_at || new Date()).getTime()))) : new Date(Date.now() - 864e5);
@@ -1388,6 +1404,7 @@ async function checkReplies() {
       // A STOP always ends it, even after a pause.
       if (lead.running || rc.isStop(t.text)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
       else if (lead.state === 'replied') { await onLaterReply(lead, 'sms', t.text, t.at); out.sms++; }
+      else if (bookedWatch(lead) && fresh(t.at)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
     }
     // Delivery: texts sent in the last 3 days that RingCentral marks failed.
     for (const lead of all.filter(l => l.phone && !l.sms_failed)) {
