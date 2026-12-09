@@ -239,7 +239,8 @@ const PEOPLE = () => ({
 });
 // His most-used times, in the order he reaches for them.
 // Windows 9:30 to 12:30 and 1 to 4:30 ET (Vincent, 12/4), favorite times first.
-const AM_TIMES = [[11, 0], [11, 30], [10, 30], [10, 0], [12, 0], [9, 30]];
+// 9am Central (10:00 ET) is a last resort (Vincent, 12/9): only 8:30 Central ranks lower.
+const AM_TIMES = [[11, 0], [11, 30], [10, 30], [12, 0], [10, 0], [9, 30]];
 const PM_TIMES = [[15, 0], [15, 30], [14, 0], [14, 30], [16, 0], [13, 0], [13, 30]];
 const MEETING_MINUTES = 30;
 

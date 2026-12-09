@@ -10,6 +10,8 @@
 //   after the send, ending by 5pm ET.
 // - Otherwise one business day (from tomorrow): first open 30 min 9:30am to
 //   12:30pm ET and first open 30 min 1pm to 4:30pm ET, both on that day.
+// - 9am Central is a last resort (12/9): morning times before 9:30am Central
+//   are offered only when nothing later in the window is open.
 // - Every offered time is held in slot_holds so no other lead (or LinkedIn
 //   reply offer) gets it. A window that's full or held rolls to the next
 //   business day. A held time is offered again only once every open slot in
@@ -26,6 +28,12 @@ const TODAY_CUTOFF_CT_HOUR = 14.5; // 2:30pm Central (Vincent, 12/4; was 3pm)
 // Offer windows, ET wall-clock hours (Vincent, 12/4: 9:30 to 12:30 and 1 to 4:30; was 10 to 12 and 2 to 5).
 const AM_WIN = [9.5, 12.5];
 const PM_WIN = [13, 16.5];
+// 9am Central is a last resort (Vincent, 12/9): a time that starts before
+// 9:30am Central (10:30am ET) is offered only when nothing later is open in
+// that window, 9:00 before 8:30. A lead who asks for 9am still gets it (autoBook).
+const EARLY_BEFORE_ET = 10.5;
+const isEarly = t => (p => p.h + p.min / 60)(z.parts(t, ET)) < EARLY_BEFORE_ET;
+const lateFirst = list => [...list.filter(t => !isEarly(t)), ...list.filter(isEarly).reverse()];
 const CALENDARS = () => (process.env.CADENCE_CALENDARS || 'vincent@storygroup.io').split(',').map(s => s.trim()).filter(Boolean);
 const OOO = /\b(OOO|out of (the )?office|vacation|PTO|holiday)\b/i;
 
@@ -133,7 +141,7 @@ async function planOffer({ sendAt = new Date(), key = '' } = {}) {
   let todaySlot = null;
   if (z.isWeekday(today) && (ct => ct.h + ct.min / 60)(z.parts(sendAt, 'America/Chicago')) < TODAY_CUTOFF_CT_HOUR) {
     const earliest = new Date(Math.ceil((sendAt.getTime() + 60 * 6e4) / (SLOT_MIN * 6e4)) * SLOT_MIN * 6e4);
-    todaySlot = candidates(today, 9, 17, earliest).find(unheld) || null;
+    todaySlot = lateFirst(candidates(today, 9, 17, earliest)).find(unheld) || null;
   }
 
   // First business day with an unheld morning and afternoon time. Only when
@@ -141,12 +149,12 @@ async function planOffer({ sendAt = new Date(), key = '' } = {}) {
   // offered again, the oldest hold first.
   let pick = null;
   for (const day of bizDays) {
-    const am = candidates(day, ...AM_WIN).find(unheld);
+    const am = lateFirst(candidates(day, ...AM_WIN)).find(unheld);
     const pm = candidates(day, ...PM_WIN).find(unheld);
     if (am && pm) { pick = { day, am, pm }; break; }
   }
   if (!pick) {
-    const oldest = list => list.filter(open).sort((x, y) => holdAge(x) - holdAge(y))[0] || null;
+    const oldest = list => list.filter(open).sort((x, y) => (isEarly(x) - isEarly(y)) || holdAge(x) - holdAge(y))[0] || null;
     const options = bizDays.map(day => ({ day, am: oldest(candidates(day, ...AM_WIN)), pm: oldest(candidates(day, ...PM_WIN)) }));
     pick = options.find(o => o.am && o.pm) || options.find(o => o.am || o.pm) || null;
   }
