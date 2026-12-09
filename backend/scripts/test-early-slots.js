@@ -44,6 +44,13 @@ const ctClock = t => z.clock(t, CT);
   o = await slots.planOffer({ sendAt });
   assert.strictEqual(ctClock(o.am), '10:00am', `should skip to 10:00am CT, got ${ctClock(o.am)}`);
 
-  console.log('ok: 4 cases');
+  // Answering a reply: a day with only its afternoon open still gets offered, two times 90 minutes apart.
+  blocks = [[8, 11.5]]; // every morning full (9:00am to 12:30pm ET)
+  o = await slots.planOffer({ sendAt, soonest: true });
+  assert.ok(o.am && o.pm, 'soonest should give two afternoon times');
+  assert.strictEqual(ctClock(o.am), '12:00pm', `first afternoon time should be 12:00pm CT, got ${ctClock(o.am)}`);
+  assert.strictEqual(ctClock(o.pm), '1:30pm', `second should be 90 minutes later, got ${ctClock(o.pm)}`);
+
+  console.log('ok: 5 cases');
   process.exit(0);
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

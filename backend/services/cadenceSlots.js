@@ -119,9 +119,10 @@ function candidates(day, fromHour, toHour, notBefore) {
  * day with a morning time (9:30 to 12:30 ET) and an afternoon time (1 to 4:30 ET).
  * @param sendAt  when the message goes out
  * @param key     this lead's hold key; its own holds don't block it
+ * @param soonest true when answering a reply: the first day with any open time, not only a day with both halves open
  * @returns { today, day, am, pm } (Dates or null), and calendar notes
  */
-async function planOffer({ sendAt = new Date(), key = '' } = {}) {
+async function planOffer({ sendAt = new Date(), key = '', soonest = false } = {}) {
   const sendEt = z.parts(sendAt, ET);
   const today = { y: sendEt.y, m: sendEt.m, d: sendEt.d, dow: sendEt.dow };
   const bizDays = [];
@@ -152,6 +153,24 @@ async function planOffer({ sendAt = new Date(), key = '' } = {}) {
     const am = lateFirst(candidates(day, ...AM_WIN)).find(unheld);
     const pm = candidates(day, ...PM_WIN).find(unheld);
     if (am && pm) { pick = { day, am, pm }; break; }
+  }
+  // Answering a reply (a reschedule, "any day this week"): the soonest day with
+  // anything open wins, even with only a morning or only an afternoon free.
+  // Sheri Johnson asked for this week and got Monday because Thursday's
+  // morning was full (12/9). Two times from the open half, 90 minutes apart.
+  if (soonest) {
+    for (const day of bizDays) {
+      if (pick && z.dayKey(pick.day) === z.dayKey(day)) break;
+      const am = lateFirst(candidates(day, ...AM_WIN)).filter(unheld);
+      const pm = candidates(day, ...PM_WIN).filter(unheld);
+      const half = (am.length ? am : pm).slice().sort((x, y) => x - y);
+      if (!half.length) continue;
+      const first = am.length ? am[0] : pm[0];
+      const second = half.find(t => Math.abs(t - first) >= 90 * 6e4) || null;
+      const two = [first, second].filter(Boolean).sort((x, y) => x - y);
+      pick = { day, am: two[0], pm: two[1] || null };
+      break;
+    }
   }
   if (!pick) {
     const oldest = list => list.filter(open).sort((x, y) => (isEarly(x) - isEarly(y)) || holdAge(x) - holdAge(y))[0] || null;

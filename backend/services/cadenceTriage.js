@@ -183,7 +183,7 @@ async function handle(lead, channel, text, { replyId = null, proposed = null, mo
   const cadence = require('./cadence');
   const slots = require('./cadenceSlots');
   try {
-    const offer = await slots.planOffer({ key: `cadence:${lead.email}` }).catch(() => null);
+    const offer = await slots.planOffer({ key: `cadence:${lead.email}`, soonest: true }).catch(() => null);
     const ask = timesAsk(offer ? slots.labels(offer, new Date(), z.leadTz(lead)) : null);
     const lastSent = ((lead.timeline || []).filter(e => e.kind === 'sent').pop() || {}).text || '';
     const meeting = meetingLabel(lead);
