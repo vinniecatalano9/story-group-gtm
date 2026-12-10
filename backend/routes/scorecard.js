@@ -162,7 +162,7 @@ router.post('/lead', async (req, res) => {
   } catch (e) {
     console.error(`[scorecard] ${crm} failed:`, e.message);
     await save({ status: useGhl ? 'ghl_failed' : 'nutshell_failed', error: e.message });
-    await ping(`⚠️ Scorecard lead ${who} didn't reach ${crm} (${esc(e.message)}). Add it by hand.\n${summary}`);
+    await require('../services/cadence').needsYou(`add it to ${esc(crm)} by hand`, `⚠️ Scorecard lead ${who} didn't reach ${crm} (${esc(e.message)}). Add it by hand.\n${summary}`);
   }
 });
 

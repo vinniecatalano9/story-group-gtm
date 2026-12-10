@@ -134,7 +134,8 @@ async function run({ dryRun = false } = {}) {
   await db.collection('autosend_checks').add({ at: new Date(), sent: sent.length, issues, dry_run: !!dryRun }).catch(() => {});
   if (!issues.length && !agentLines.length) { console.log(`[autoSendCheck] all OK (${sent.length} sent in 24h)`); return summary; }
 
-  const text = [
+  // Issues need Vincent (red line, buzzes); the agent tally alone is FYI (silent).
+  const text = (issues.length ? `🔴 <b>NEEDS YOU:</b> look at ${issues.length === 1 ? 'this' : 'these'}\n\n` : '') + [
     issues.length ? `🔎 <b>Auto-send check: ${issues.length} thing${issues.length === 1 ? '' : 's'} to look at</b>` : '🔎 <b>Auto-send check: all OK</b>',
     `${sent.length} follow-up${sent.length === 1 ? '' : 's'} went out in the last 24h.`,
     ...(issues.length ? ['', ...issues.slice(0, 25).map(i => `• ${i}`), ...(issues.length > 25 ? [`...and ${issues.length - 25} more`] : [])] : []),
@@ -143,7 +144,7 @@ async function run({ dryRun = false } = {}) {
   if (dryRun) return { ...summary, text };
   const { tg } = require('../services/replyApprovals');
   const chat = process.env.FEED_TELEGRAM_CHAT || '1027800577';
-  await tg('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true });
+  await tg('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: !issues.length });
   return summary;
 }
 

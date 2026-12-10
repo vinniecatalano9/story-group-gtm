@@ -124,7 +124,7 @@ async function checkOne(e, p, { dryRun, now, cadence }) {
     if (!lead) {
       if (!dryRun) {
         await ref.set({ ...rec, status: 'no_lead' });
-        await cadence.ping(`🚫 ${who} declined the invite for ${cadence.esc(when)}. They aren't one of the bot's leads, so nothing was sent. Reach out yourself.`);
+        await cadence.needsYou('reach out to them yourself', `🚫 ${who} declined the invite for ${cadence.esc(when)}. They aren't one of the bot's leads, so nothing was sent. Reach out yourself.`);
       }
       return { status: 'no_lead', action: `${dryRun ? 'WOULD tell' : 'told'} Vincent (not a cadence lead)` };
     }
@@ -164,7 +164,7 @@ async function checkOne(e, p, { dryRun, now, cadence }) {
   if (dryRun) return { status: 'would_ask', channel: channel || 'none', live, text };
   if (!channel || !live) {
     await done(channel ? 'drafted' : 'no_channel');
-    await cadence.ping(`🚫 ${who} declined the invite for ${cadence.esc(when)} and hasn't written in. ${channel ? 'The cadence is not in live mode, so nothing was sent.' : 'No working email or text for them, so nothing was sent.'} A check-in you could send:\n<pre>${cadence.esc(text)}</pre>`);
+    await cadence.needsYou('send them a check-in (draft below)', `🚫 ${who} declined the invite for ${cadence.esc(when)} and hasn't written in. ${channel ? 'The cadence is not in live mode, so nothing was sent.' : 'No working email or text for them, so nothing was sent.'} A check-in you could send:\n<pre>${cadence.esc(text)}</pre>`);
     return { status: channel ? 'drafted' : 'no_channel', text };
   }
 

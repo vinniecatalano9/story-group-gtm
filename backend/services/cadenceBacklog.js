@@ -78,7 +78,8 @@ async function releaseNext({ startLead, queueDue, out }) {
     await cadence.ping(`⚠️ Backlog: couldn't start <b>${cadence.esc(cadence.fullName(lead))}</b>: ${cadence.esc(e.message)}`).catch(() => {});
     return { why: 'start failed', email: lead.email, error: e.message };
   }
-  await cadence.ping(`📥 Backlog: started <b>${cadence.esc(cadence.fullName(lead))}</b> (${p.done + 1} of ${p.cap} today, ${p.left} left).`).catch(() => {});
+  // No ping per backlog start: 43 a week of pure noise (Vincent, 2026-12-10).
+  console.log(`[backlog] started ${cadence.fullName(lead)} (${p.done + 1} of ${p.cap} today, ${p.left} left)`);
   return { started: lead.email, today: p.done + 1, left: p.left };
 }
 

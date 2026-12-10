@@ -378,7 +378,7 @@ async function setOutcome(email, outcome, { meeting_at, source = '', note = '' }
   await logToNutshell(lead, `${today(lead.tz)} Outcome: ${o.label}${meetingAt ? `, meeting ${patch.meeting_label}` : ''}.${source ? ` (${source})` : ''}${note ? `\n\n${note}` : ''}`, { outcome });
   // Michelle's handed-over leads (12/4): she gets the invite and joins if she's free.
   if (outcome === 'meeting' && lead.opener === 'sg') {
-    await ping(`📅 <b>${esc(fullName(lead))}</b> booked ${esc(patch.meeting_label || '')}. This is one of Dr. Brown's leads: add her to the invite.`).catch(e => console.warn('[cadence] invite reminder:', e.message));
+    await needsYou('add Dr. Brown to the invite', `📅 <b>${esc(fullName(lead))}</b> booked ${esc(patch.meeting_label || '')}. This is one of Dr. Brown's leads: add her to the invite.`).catch(e => console.warn('[cadence] invite reminder:', e.message));
   }
   return refreshNext(lead.email);
 }
@@ -625,13 +625,35 @@ async function tg(method, body) {
 }
 const CHAT = () => process.env.FEED_TELEGRAM_CHAT || '1027800577';
 
+// Reply Bot has two kinds of message (Vincent, 2026-12-10: "I can't tell if
+// they need me or not"). ping() is FYI: it arrives silently and needs nothing.
+// needsYou() buzzes and opens with a red NEEDS YOU line that says what to do.
+// When in doubt, a new message is FYI; only use needsYou() when he must act.
+const NEEDS_YOU = todo => `🔴 <b>NEEDS YOU:</b> ${todo}\n\n`;
+
 async function ping(text, extra = {}) {
   try {
-    return await tg('sendMessage', { chat_id: CHAT(), text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+    return await tg('sendMessage', { chat_id: CHAT(), text, parse_mode: 'HTML', disable_web_page_preview: true, disable_notification: true, ...extra });
   } catch (e) {
     console.warn('[cadence] Telegram ping failed:', e.message);
     return null;
   }
+}
+
+async function needsYou(todo, text, extra = {}) {
+  return ping(NEEDS_YOU(todo) + text, { disable_notification: false, ...extra });
+}
+
+// What a reply message asks of Vincent, from the lines the bot added to it.
+// '' means the bot handled it and the message is FYI.
+function replyTodo({ booking, after, held } = {}) {
+  const lines = [booking && booking.line, after, held].filter(Boolean).join('\n');
+  if (/Held for you/.test(lines)) return 'answer them (draft below)';
+  if (/Answer this one yourself|Draft failed/.test(lines)) return 'answer them yourself (no draft)';
+  if (booking && booking.button) return 'tap Book to confirm the time';
+  if (/Couldn't check|failed/i.test(lines)) return 'check this one, the bot hit an error';
+  if (/Send them a quick (line|note)/.test(lines)) return 'send them a quick note';
+  return '';
 }
 
 const okInChat = (lead, stepId) => !!(lead.send_ok && lead.send_ok[stepId]);
@@ -666,7 +688,7 @@ async function queueStep(lead, step, msg) {
       times && msg.offer ? `\nHeld times: ${esc(times)} ET` : '',
       '\nNothing goes out until you tap Send.',
     ].filter(Boolean).join('\n');
-    const m = await ping(card, { reply_markup: { inline_keyboard: [[{ text: 'Review and send', url }]] } });
+    const m = await needsYou('review and send, or skip', card, { reply_markup: { inline_keyboard: [[{ text: 'Review and send', url }]] } });
     if (m) await ref.update({ tg_message_id: m.message_id, tg_text: card });
   }
   return { id: ref.id, ...a };
@@ -766,7 +788,7 @@ async function refreshBatchCard() {
     }
     return;
   }
-  const text = [
+  const text = NEEDS_YOU('approve or skip these') + [
     `<b>${cards.length} ad lead messages waiting</b>`,
     ...cards.map((a, i) => `${i + 1}. ${esc(a.name)}: ${esc(a.step_label)}${cardTimes(a) ? ` (${esc(cardTimes(a))} ET)` : ''}`),
     '\nApprove all opens every message in full before anything sends.',
@@ -777,7 +799,7 @@ async function refreshBatchCard() {
     const ok = await tg('editMessageText', { chat_id: CHAT(), message_id: b.tg_message_id, text, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: markup }).then(() => true).catch(() => false);
     if (ok) { await ref.update({ tg_text: text }); return; }
   }
-  const m = await ping(text, { reply_markup: markup });
+  const m = await ping(text, { reply_markup: markup, disable_notification: false });
   if (m) await ref.update({ tg_message_id: m.message_id, tg_text: text });
 }
 
@@ -835,7 +857,7 @@ async function askEmailDecision(lead, check) {
   await saveLead(lead.email, patch);
   await cancelPending(lead.email, 'email held: Clearout not sure', { channel: 'email' });
   const url = d => `${PUBLIC_URL()}/api/cadence/email-decision/${encodeURIComponent(lead.email)}?t=${token}&d=${d}`;
-  await ping(`❓ <b>${esc(fullName(lead))}</b> (${esc(lead.email)}): Clearout says <b>${esc(check.status)}</b>${check.desc ? ` (${esc(check.desc)})` : ''}. Emails are on hold; texts keep going. Send emails anyway?`,
+  await needsYou('tap Send anyway or No emails', `❓ <b>${esc(fullName(lead))}</b> (${esc(lead.email)}): Clearout says <b>${esc(check.status)}</b>${check.desc ? ` (${esc(check.desc)})` : ''}. Emails are on hold; texts keep going. Send emails anyway?`,
     { reply_markup: { inline_keyboard: [[{ text: 'Send anyway', url: url('send') }, { text: 'No emails', url: url('no') }]] } });
 }
 
@@ -1093,7 +1115,7 @@ async function block(lead, reason) {
   if (lead.blocked_reason === reason) return;
   await saveLead(lead.email, { blocked_reason: reason, state: lead.state === 'active' ? 'blocked' : lead.state, sheet_dirty: true });
   await addTimeline(lead.email, timelineEntry('note', { text: `Blocked: ${reason}` }));
-  await ping(`⏸ <b>${esc(fullName(lead))}</b>: ${esc(reason)}\n${DASHBOARD_URL()}`);
+  await needsYou('this lead is stuck, check it on the Ad Leads page', `⏸ <b>${esc(fullName(lead))}</b>: ${esc(reason)}\n${DASHBOARD_URL()}`);
 }
 
 // ── Replies ──────────────────────────────────────────────────────────────────
@@ -1294,7 +1316,9 @@ async function onReply(lead, channel, text, at, replyId = null) {
     let held = booked.kind === 'other' ? await followThrough(lead, channel, text, null, replyId) : '';
     // Moved on its own: tell them in the channel they wrote on (12/7).
     if (booked.done && booked.at) held = await moveConfirm(lead, channel, booked, replyId);
-    await ping(`💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}.\n\n${esc(String(text).slice(0, 1200))}\n\n${booked.line}${held ? `\n\n${held}` : ''}`);
+    const msg1 = `💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}.\n\n${esc(String(text).slice(0, 1200))}\n\n${booked.line}${held ? `\n\n${held}` : ''}`;
+    const todo1 = replyTodo({ booking: booked, held });
+    await (todo1 ? needsYou(todo1, msg1) : ping(msg1));
     return;
   }
   await cancelPending(lead.email, stop ? 'texted STOP' : `replied by ${channel}`);
@@ -1309,13 +1333,16 @@ async function onReply(lead, channel, text, at, replyId = null) {
   // A clean yes to an offered time books the call (or puts a Book button on this card).
   const booking = stop ? null : booked || (hasCall ? null : await require('./autoBook').handleReply(lead, text));
   const after = stop ? '' : await followThrough(await getLead(lead.email), channel, text, booking, replyId);
-  await ping([
+  const todo = stop ? '' : replyTodo({ booking, after });
+  const msg = [
     stop ? `🛑 <b>${esc(fullName(lead))}</b> texted STOP. Cadence ended for good.` : `💬 <b>${esc(fullName(lead))}</b> replied by ${channel === 'sms' ? 'text' : 'email'}. Cadence paused.`,
     `\n${esc(String(text).slice(0, 1200))}`,
     booking ? `\n${booking.line}` : '',
     after ? `\n${after}` : '',
-    stop || (booking && booking.booked) ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
-  ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
+    todo && !(booking && booking.booked) ? `\nThen set the outcome on the Ad Leads page: ${DASHBOARD_URL()}` : '',
+  ].filter(Boolean).join('\n');
+  const extra = booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {};
+  await (todo ? needsYou(todo, msg, extra) : ping(msg, extra));
 }
 
 // A new message from a lead whose cadence is already paused (they replied
@@ -1329,13 +1356,16 @@ async function onLaterReply(lead, channel, text, at, replyId = null) {
   await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} Replied again by ${how}\n\n${String(text).slice(0, 1500)}`);
   const booking = await require('./autoBook').handleReply(lead, text);
   const after = await followThrough(await getLead(lead.email), channel, text, booking, replyId);
-  await ping([
+  const todo = replyTodo({ booking, after });
+  const msg = [
     `💬 <b>${esc(fullName(lead))}</b> replied again by ${how}.`,
     `\n${esc(String(text).slice(0, 1200))}`,
     booking ? `\n${booking.line}` : '',
     after ? `\n${after}` : '',
-    booking && booking.booked ? '' : `\nSet the outcome on the Ad Leads page: ${DASHBOARD_URL()}`,
-  ].filter(Boolean).join('\n'), booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {});
+    todo && !(booking && booking.booked) ? `\nThen set the outcome on the Ad Leads page: ${DASHBOARD_URL()}` : '',
+  ].filter(Boolean).join('\n');
+  const extra = booking && booking.button ? { reply_markup: { inline_keyboard: [[booking.button]] } } : {};
+  await (todo ? needsYou(todo, msg, extra) : ping(msg, extra));
 }
 
 // One failed IMAP check is normal (Gmail times out now and then; the next run
@@ -1354,7 +1384,7 @@ async function imapStreak(ok, error) {
   _imapFails++;
   if (_imapFails >= IMAP_ALERT_AFTER && !_imapAlerted) {
     _imapAlerted = true;
-    await ping(`⚠️ Gmail reply check has failed ${_imapFails} times in a row (about an hour). Ad lead email replies are NOT being seen, so the cadence could keep following up with someone who answered.\n\nLast error: ${esc(String(error || 'none').slice(0, 200))}\n\nLikely cause: the vincent@storygroup.io app password in /root/.gmail-login changed or was revoked.`);
+    await needsYou('Gmail access is broken, ask Claude to fix it', `⚠️ Gmail reply check has failed ${_imapFails} times in a row (about an hour). Ad lead email replies are NOT being seen, so the cadence could keep following up with someone who answered.\n\nLast error: ${esc(String(error || 'none').slice(0, 200))}\n\nLikely cause: the vincent@storygroup.io app password in /root/.gmail-login changed or was revoked.`);
   }
 }
 
@@ -1509,7 +1539,7 @@ async function ghlApplyStage(lead, oppId, outcome) {
       if (!r.changed) return `GHL opportunity already ${r.status}, left as is (wanted Lost, ${why})`;
       return `GHL opportunity closed as Lost (${why})${r.reason_set ? '' : ': reason is in this note only, GHL has no lost reason by that name'}`;
     } catch (e) {
-      await ping(`Go High Level: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it Lost, ${why}: ${ghl.oppUrl(oppId)}`);
+      await needsYou('fix this in Go High Level by hand', `Go High Level: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it Lost, ${why}: ${ghl.oppUrl(oppId)}`);
       return 'Asked Vincent to mark Lost in Go High Level';
     }
   }
@@ -1597,7 +1627,7 @@ async function drainNutshell({ max = 20 } = {}) {
             : 'No single open Nutshell lead with this name: stage not set';
           if (line) {
             await addTimeline(lead.email, timelineEntry('note', { text: line }));
-            if (!leadId) await ping(`Nutshell: no single open lead named <b>${esc(fullName(lead))}</b>, so the ${esc(job.outcome)} stage wasn't set. The note is on the contact.`);
+            if (!leadId) await needsYou('fix this in Nutshell by hand', `Nutshell: no single open lead named <b>${esc(fullName(lead))}</b>, so the ${esc(job.outcome)} stage wasn't set. The note is on the contact.`);
           }
         }
         if (job.contacted && leadId) {
@@ -1662,7 +1692,7 @@ async function ensureNutshellLead(lead, contactId) {
     });
     id = made.id;
     line = `Nutshell lead created (${id})${made.stage ? `, in Kickstart at ${made.stage}` : ': not in the Kickstart pipeline, set it by hand'}`;
-    if (!made.stage) await ping(`Nutshell: made a lead for <b>${esc(fullName(lead))}</b> but couldn't put it in the Kickstart pipeline. Set it here: https://app.nutshell.com/lead/${id}`);
+    if (!made.stage) await needsYou('fix this in Nutshell by hand', `Nutshell: made a lead for <b>${esc(fullName(lead))}</b> but couldn't put it in the Kickstart pipeline. Set it here: https://app.nutshell.com/lead/${id}`);
   }
   await saveLead(lead.email, { nutshell_lead_id: id });
   await addTimeline(lead.email, timelineEntry('note', { text: line }));
@@ -1692,7 +1722,7 @@ async function applyStage(lead, leadId, outcome) {
       await nutshell.closeLead(leadId, lostId);
       return `Nutshell lead closed as Lost (${why})`;
     } catch (e) {
-      await ping(`Nutshell: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it Lost, ${why}: https://app.nutshell.com/lead/${leadId}`);
+      await needsYou('fix this in Nutshell by hand', `Nutshell: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it Lost, ${why}: https://app.nutshell.com/lead/${leadId}`);
       return 'Asked Vincent to mark Lost in Nutshell';
     }
   }
@@ -1974,6 +2004,6 @@ async function status() {
 module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
-  approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
+  approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough,
 };

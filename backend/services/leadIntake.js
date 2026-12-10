@@ -378,7 +378,7 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
   } catch (e) {
     await ref.update({ status: 'start_failed', error: e.message });
     out.skipped.push(`${p.email || p.phone}: start failed (${e.message})`);
-    await ping(`⚠️ New ad lead <b>${who}</b> is in sheet row ${row}, but the cadence didn't start: ${esc(e.message)}`);
+    await cadence.needsYou('start this lead by hand, or ask Claude why it failed', `⚠️ New ad lead <b>${who}</b> is in sheet row ${row}, but the cadence didn't start: ${esc(e.message)}`);
   }
   return 'added';
 }

@@ -90,7 +90,11 @@ function buildCard({ id, reply, kind, draft, emailTo = '', channel = 'linkedin' 
   const their = String(reply.reply_text || '').trim();
   const shown = their.length > 600 ? their.slice(0, 600) + '…' : their;
   const when = lastMessageLine(reply.message_date);
+  // Every reply card needs a tap, so it opens with the red line (2026-12-10).
+  const todo = isNo ? 'send the close line, or skip' : draft ? 'tap Review, then Send, Edit or Skip' : 'no draft, tap Review and write one, or Skip';
   const text = [
+    `🔴 <b>NEEDS YOU:</b> ${todo}`,
+    '',
     ...(when ? [when] : []),
     `${isEmail ? '📧' : '💬'} <b>${escapeHtml(name)}</b>${reply.company_name ? `, ${escapeHtml(reply.company_name)}` : ''}`,
     `<i>to ${escapeHtml(account)} ${isEmail ? 'by email (Instantly)' : 'on LinkedIn'}${isNo ? ' · a no' : ''}</i>`,
@@ -213,7 +217,6 @@ async function offerReply({ ref, reply, shadow = null, force = false }) {
       text,
       parse_mode: 'HTML',
       disable_web_page_preview: true,
-      disable_notification: isNo,
       reply_markup,
     });
 
@@ -248,11 +251,34 @@ async function offerReply({ ref, reply, shadow = null, force = false }) {
 // inbox) gets the same kind of card. Send goes back through Instantly on the
 // inbox that got the reply (routes/approve.js). Out of office, bounces and
 // flat no's get no card, same as LinkedIn.
+// Not a reply at all: a newsletter or marketing blast from a lead's company
+// (fresh subject, nothing quoted, an unsubscribe link), or mail from our own
+// storygroup.io inbox. 4 of the 12 cards waiting on 12/10 were newsletters.
+function notAReply(reply) {
+  const email = String(reply.email || '').toLowerCase();
+  if (/@storygroup\.io$/.test(email)) return 'our own inbox';
+  const cls = String(reply.classification || '');
+  if (cls && !/^(other|ooo|out_of_office)$/i.test(cls)) return '';
+  const subject = String(reply.reply_subject || '');
+  const text = String(reply.reply_text || '');
+  const isRe = /^\s*(re|aw|sv|antw|r)\s*(\[\d+\])?\s*:/i.test(subject);
+  const quoted = /(^|\n)\s*>|wrote:|From:\s|Sent:\s|-----Original/i.test(text);
+  const unsub = /unsubscribe|view (it )?in (your )?browser|manage (your )?preferences|email preferences/i.test(text + String(reply.reply_html || ''));
+  return !isRe && !quoted && unsub ? 'newsletter' : '';
+}
+
 async function offerEmailReply({ ref, reply }) {
   if (!isOn() || !reply) return null;
   try {
     const cls = String(reply.classification || '');
     if (/^(ooo|out_of_office|bounce|not_interested|unsubscribe)$/i.test(cls)) return null;
+    const junk = notAReply(reply);
+    if (junk) {
+      const { db } = require('./db');
+      await db.collection('replies').doc(ref.id).update({ handled: true, handled_reason: `no_card_${junk.replace(/\s+/g, '_')}`, handled_at: new Date() }).catch(() => {});
+      console.log(`[replyPhone] ${reply.email || ref.id}: ${junk}, no card`);
+      return null;
+    }
     if (!reply.email_uuid || !reply.eaccount) {
       console.warn(`[replyPhone] Email reply ${ref.id} has no email id or inbox, so no card`);
       return null;
@@ -445,4 +471,4 @@ async function reviveDue() {
   return n;
 }
 
-module.exports = { offerEmailReply, snoozeReply, reviveDue, parseReturnDate, offerReply, verifyInitData, markCard, cleanDraft, isOn, tg, buildCard, paidMisread };
+module.exports = { notAReply, offerEmailReply, snoozeReply, reviveDue, parseReturnDate, offerReply, verifyInitData, markCard, cleanDraft, isOn, tg, buildCard, paidMisread };

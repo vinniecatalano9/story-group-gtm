@@ -125,7 +125,7 @@ async function checkCalls() {
       const link = t.transcript_url ? `\n${t.transcript_url}` : '';
       if (!LABEL[r.outcome] || (r.outcome === 'meeting' && isNaN(new Date(r.meeting_at)))) {
         await ref.update({ timeline: FieldValue.arrayUnion({ at: new Date(), kind: 'note', text: `Call read, outcome unclear: ${r.reason || ''}` }) });
-        await cadence.ping(`📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
+        await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
         out.asked++;
         continue;
       }
