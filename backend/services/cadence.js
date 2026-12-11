@@ -1394,6 +1394,14 @@ function bookedWatch(l, now = new Date()) {
   const at = l && l.state === 'meeting' ? toDate(l.meeting_at) : null;
   return !!at && at.getTime() > now.getTime() - BOOKED_WATCH_DAYS * 864e5;
 }
+// A lead whose cadence ran out with no reply (state 'done') still gets read
+// for a while: Cristina Cross said yes 7 minutes after the last email and it
+// went unseen, because a finished lead was no longer checked (12/11).
+const DONE_WATCH_DAYS = 14;
+function doneWatch(l, now = new Date()) {
+  const last = l && l.state === 'done' ? toDate(l.last_touch_at) : null;
+  return !!last && last.getTime() > now.getTime() - DONE_WATCH_DAYS * 864e5;
+}
 /** Only act on a booked lead's message from the last 2 days: older ones were already handled by hand. */
 function fresh(at, now = new Date()) {
   const d = toDate(at) || new Date(at);
@@ -1406,7 +1414,7 @@ async function checkReplies() {
   // A booked lead stops "running" once its last reminder is sent, but the
   // reminder asks "Still good?", so keep reading them until a few days after
   // the call (Sheri Johnson's "no longer a good time" went unseen, 12/9).
-  const touched = all.filter(l => l.running || l.state === 'replied' || bookedWatch(l));
+  const touched = all.filter(l => l.running || l.state === 'replied' || bookedWatch(l) || doneWatch(l));
   const out = { email: 0, sms: 0, sms_readable: null };
 
   // Email: anything from their address since the cadence started, not an auto-reply.
@@ -1432,7 +1440,7 @@ async function checkReplies() {
       if (m.auto) { await addTimeline(lead.email, timelineEntry('note', { text: `Auto-reply (not counted): ${m.subject}` })); continue; }
       if (lead.running) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
       else if (lead.state === 'replied') { await onLaterReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
-      else if (bookedWatch(lead) && fresh(m.date)) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
+      else if ((bookedWatch(lead) || doneWatch(lead)) && fresh(m.date)) { await onReply(lead, 'email', m.snippet || m.subject, m.date, m.message_id || null); out.email++; }
     }
   }
 
@@ -1457,7 +1465,7 @@ async function checkReplies() {
   }
 
   // Texts: every inbound text since the oldest running lead was tagged.
-  const smsLeads = all.filter(l => l.phone && (l.running || l.state === 'replied' || bookedWatch(l)));
+  const smsLeads = all.filter(l => l.phone && (l.running || l.state === 'replied' || bookedWatch(l) || doneWatch(l)));
   const rc = require('./ringcentral');
   if (rc.isConfigured()) {
     const since = smsLeads.length ? new Date(Math.min(...smsLeads.map(l => toDate(l.tagged_at || l.track_started_at || new Date()).getTime()))) : new Date(Date.now() - 864e5);
@@ -1472,7 +1480,7 @@ async function checkReplies() {
       // A STOP always ends it, even after a pause.
       if (lead.running || rc.isStop(t.text)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
       else if (lead.state === 'replied') { await onLaterReply(lead, 'sms', t.text, t.at); out.sms++; }
-      else if (bookedWatch(lead) && fresh(t.at)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
+      else if ((bookedWatch(lead) || doneWatch(lead)) && fresh(t.at)) { await onReply(lead, 'sms', t.text, t.at); out.sms++; }
     }
     // Delivery: texts sent in the last 3 days that RingCentral marks failed.
     for (const lead of all.filter(l => l.phone && !l.sms_failed)) {
@@ -2005,5 +2013,5 @@ module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
-  noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough,
+  noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
 };

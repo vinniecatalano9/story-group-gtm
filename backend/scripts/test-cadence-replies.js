@@ -168,5 +168,12 @@ console.log('  sms confirm:', cs);
 ok(cs.includes('Tuesday, December 8 at 3:30pm ET') && cs.startsWith('Perfect Ana,') && !/[—–]| - /.test(cs), 'sms confirm: day, time, name, no dashes');
 ok(cadence.confirmSms({ first_name: 'x' }, new Date('2026-12-08T20:30:00Z'), null).startsWith("Perfect, you're"), 'sms confirm: name in doubt drops the name');
 
+// A finished lead (no reply to the full cadence) is still read for 14 days (12/11).
+const nowT = new Date('2026-12-11T18:00:00Z');
+ok(cadence.doneWatch({ state: 'done', last_touch_at: new Date('2026-12-11T17:30:00Z') }, nowT), 'finished lead: reply 7 minutes after the last email is still read');
+ok(cadence.doneWatch({ state: 'done', last_touch_at: new Date('2026-11-30T17:30:00Z') }, nowT), 'finished lead: still read 11 days later');
+ok(!cadence.doneWatch({ state: 'done', last_touch_at: new Date('2026-11-20T17:30:00Z') }, nowT), 'finished lead: dropped after 14 days');
+ok(!cadence.doneWatch({ state: 'not_interested', last_touch_at: new Date('2026-12-11T17:30:00Z') }, nowT) && !cadence.doneWatch({ state: 'done' }, nowT), 'only finished leads with a last touch are watched');
+
 console.log(fail ? `\n${fail} FAILED` : '\nall passed');
 process.exit(fail ? 1 : 0);
