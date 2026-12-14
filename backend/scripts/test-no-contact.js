@@ -184,6 +184,26 @@ const addOpp = email => { opps[`O_${email}`] = { id: `O_${email}`, pipelineId: '
   await cadence.drainNutshell();
   check('8 said no: Closed Lost, lost', opps[`O_${e}`].pipelineStageId === 'S6' && opps[`O_${e}`].status === 'lost');
 
+  // 9. Booked a call next week, then the email bounces and they can't be texted (Vincent, 12/13).
+  reset();
+  e = 'booked@example.org';
+  coll('ad_leads').doc(e).set(base(e, { running: true, state: 'meeting', track: 'meeting', meeting_at: new Date(Date.now() + 7 * 864e5), meeting_label: 'December 23 at 10:30am ET', email_check: { status: 'valid', at: new Date() } }));
+  addOpp(e);
+  opps[`O_${e}`].pipelineStageId = 'S3';
+  await cadence.markChannelDead(e, 'email', 'Mailbox not found');
+  check('9 booked, unreachable: closed as Unqualified', !!leads()[e].unreachable_closed_at);
+  check('9 booked, unreachable: NEEDS YOU to cancel the call', sent.some(s => /NEEDS YOU:<\/b> cancel their call/.test(s.text) && /December 23/.test(s.text) && s.disable_notification === false));
+  await cadence.drainNutshell();
+  check('9 GHL: Booked Meeting deal moved to Unqualified, abandoned', opps[`O_${e}`].pipelineStageId === 'S5' && opps[`O_${e}`].status === 'abandoned');
+
+  // 10. The call already happened (meeting in the past): they talked, so nothing closes.
+  reset();
+  e = 'met@example.org';
+  coll('ad_leads').doc(e).set(base(e, { running: true, state: 'meeting', track: 'meeting', meeting_at: new Date(Date.now() - 864e5), email_check: { status: 'valid', at: new Date() } }));
+  addOpp(e);
+  await cadence.markChannelDead(e, 'email', 'Mailbox not found');
+  check('10 past meeting: nothing closes', !leads()[e].unreachable_closed_at && !sent.some(s => /Unqualified|NEEDS YOU/.test(s.text)));
+
   console.log(fails ? `\n${fails} failed` : '\nall passed');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

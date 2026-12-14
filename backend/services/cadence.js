@@ -943,8 +943,12 @@ async function markChannelDead(email, channel, reason, { invalid = false } = {})
   if (!left) {
     await saveLead(lead.email, { running: false, state: 'dead', next_step: null, next_due_at: null, next_touch_label: '', sheet_dirty: true });
     await slots.releaseHolds(holdKey(lead.email));
+    const booked = upcomingMeeting(fresh);
     const closed = await closeUnreachable(lead.email);
-    await ping(`❌ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()} and there's no other way to reach them. Cadence ended.${closed ? ` Closing it as Unqualified in ${crmName()} (${NO_CONTACT}).` : ''}\n${esc(String(reason).slice(0, 300))}`);
+    const text = `❌ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()} and there's no other way to reach them. Cadence ended.${closed ? ` Closing it as Unqualified in ${crmName()} (${NO_CONTACT}).` : ''}\n${esc(String(reason).slice(0, 300))}`;
+    // Booked, but the invite and the link can't reach them (Vincent, 12/13): the call is still on his calendar.
+    if (closed && booked) await needsYou('cancel their call in Go High Level', `${text}\n📅 They're booked for ${esc(fresh.meeting_label || 'a call')}, but nothing can reach them, so that call won't happen.`);
+    else await ping(text);
   } else {
     await ping(`⚠️ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()}. ${line}.\n${esc(String(reason).slice(0, 300))}`);
     if (fresh.running) await refreshNext(lead.email);
@@ -955,10 +959,12 @@ async function markChannelDead(email, channel, reason, { invalid = false } = {})
 // No working email (none, bounced, Clearout invalid, or his "No emails") and no
 // textable phone (none, no SMS consent, texts failed): the lead closes in the
 // CRM as Unqualified on its own, with this reason, instead of a dead cadence,
-// an open deal and a NEEDS YOU card. Only a lead nobody has reached yet: once
-// they talked, booked or texted STOP, that outcome stands.
+// an open deal and a NEEDS YOU card. Only a lead nobody has reached yet, or
+// one booked for a call still ahead (the invite and link can't reach them
+// either, Vincent 12/13). Once they talked or texted STOP, that outcome stands.
 const NO_CONTACT = 'No valid email or phone';
 const crmName = () => (require('./ghl').on('cadence') ? 'Go High Level' : 'Nutshell');
+const upcomingMeeting = l => l.track === 'meeting' && !!l.meeting_at && toDate(l.meeting_at).getTime() > Date.now();
 
 /** Why nothing reaches this lead, in plain words: "email invalid (Mailbox not found), no SMS consent on record". */
 function unreachableWhy(lead) {
@@ -979,7 +985,7 @@ async function closeUnreachable(email) {
   const lead = await getLead(email);
   if (!lead || lead.unreachable_closed_at || lead.opted_out_at) return null;
   if (canEmail(lead) || canText(lead) || emailHeld(lead)) return null;
-  if (lead.track && lead.track !== 'intro') return null;
+  if (lead.track && lead.track !== 'intro' && !upcomingMeeting(lead)) return null;
   const why = unreachableWhy(lead);
   await saveLead(lead.email, { unreachable_closed_at: new Date(), unreachable_why: why, sheet_dirty: true });
   await addTimeline(lead.email, timelineEntry('outcome', { outcome: 'no_contact', text: `Unqualified: ${NO_CONTACT} (${why})` }));
