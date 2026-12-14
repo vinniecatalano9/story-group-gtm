@@ -85,6 +85,19 @@ t("we're ok for now at 0.82 closes with no reply (Adam Greene, 12/13)", () => {
   const d = p.decide({ ...base, cls: cls('soft_no', { confidence: 0.82 }), reply: reply("Hi Lydia, appreciate you reaching out but we are ok for now. Have a great holiday!") });
   assert.equal(d.action, 'CLOSE');
 });
+t('"is this AI?" never auto-sends, even a perfect answer (12/13)', () => {
+  const adam = "im sorry not sure if this is your auto ai delivery. But i do not know 100% of what your asking me.\nOn Mon, Dec 7, 2026 at 12:00 PM McKenna Moonan wrote:\n> Hello Adam";
+  for (const text of [adam, 'Are you a real person?', 'Is this a bot', 'Was this AI generated?', 'Am I talking to a human here?']) {
+    const d = p.decide({ ...base, cls: cls('interested'), reply: reply(text) });
+    assert.equal(d.action, 'TAP', text);
+    assert.ok(d.failed.includes('not_asking_if_bot'), text);
+  }
+});
+t('AI in normal business talk, or in our quoted email, is not the question', () => {
+  for (const text of ['We use AI a lot in our marketing, sounds interesting', 'Sure, Tuesday works', 'Sounds good\nOn Tue, Dec 8, 2026 at 9:00 AM McKenna wrote:\n> is this a real person question']) {
+    assert.ok(!p.asksIfBot(text), text);
+  }
+});
 t('a soft no below the close bar goes to a card', () => {
   assert.equal(p.decide({ ...base, cls: cls('soft_no', { confidence: 0.7 }), reply: reply('ok for now') }).action, 'TAP');
 });

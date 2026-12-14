@@ -101,6 +101,8 @@ function buildCard({ id, reply, kind, draft, emailTo = '', channel = 'linkedin' 
     '',
     `“${escapeHtml(shown)}”`,
     '',
+    // "Is this AI?" always comes to Vincent, flagged (12/13).
+    ...(require('../lib/replyAgentPolicy').asksIfBot(their) ? ['⚠️ <b>They asked if this is AI or automated.</b> Answer this one yourself.', ''] : []),
     draft ? `<b>Draft:</b>\n${escapeHtml(draft)}` : '<b>No draft yet.</b> Tap below and use Edit to write one.',
     ...(emailTo ? ['', `📧 <b>Email draft to ${escapeHtml(emailTo)} is in your work Gmail.</b> Send that first, then this.`] : []),
   ].join('\n');

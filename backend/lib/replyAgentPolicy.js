@@ -94,6 +94,11 @@ function wrongPersonLine(company) {
   const whose = co ? `${co}'s` : 'your';
   return `Appreciate you saying so. Who's the right person to talk to about ${whose} press and visibility? Happy to go straight to them.`;
 }
+// "Is this AI?" (Vincent, 12/13): never answered by the bot, it comes to
+// him flagged. Only their own words are checked, not our quoted email below.
+const ASKS_IF_BOT = /\b(are you|is this|is that|this is|that'?s|you'?re|it'?s|sounds like|was this|is it|am i talking to|talking to)\b[^.?!\n]{0,40}?\b(an? )?(ai|a\.i\.|bot|robot|chat ?gpt|automated|auto[- ]?(reply|response|message|email)|real person|human)\b|\bai[- ](generated|written|delivery|message|email|bot)\b|\b(real|actual|live) (person|human)\b/i;
+const ownWords = t => String(t || '').split(/\n\s*>|\bOn (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,[^\n]*?wrote:|\bFrom: |_{8,}/)[0];
+const asksIfBot = t => ASKS_IF_BOT.test(ownWords(t));
 // They pointed us at someone by name or email: Vincent takes it from there.
 const NAMES_CONTACT = /@|reach out to|contact (him|her|them|our)|talk to|speak (with|to)|connect with|cc'?d|copied/i;
 // Moving a meeting that already exists is Vincent's.
@@ -185,6 +190,7 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
   gate('not_known', !(cls && cls.known_relationship) && !KNOWN_RELATIONSHIP.test(text) && !blocklisted && !TEAM.test(reply.full_name || ''),
     'client, someone we know, or on the do-not-auto list');
   gate('no_media_or_deal', !MEDIA_OR_DEAL.test(text), 'media, investor, acquisition or legal words');
+  gate('not_asking_if_bot', !asksIfBot(text), 'they asked if this is AI or automated: Vincent answers');
   gate('lane', lane !== 'referral' || REFERRAL_LANE_OK.has(type), `lane ${lane || 'client'}`);
   // On LinkedIn the thread must show their message last; otherwise it is stale
   // or someone already answered in HeyReach.
@@ -306,4 +312,4 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
   return { ...out, action: failed.length ? 'TAP' : action, kind, text: action === 'CLOSE' ? null : msg, gates, failed };
 }
 
-module.exports = { config, decide, followUpDate, parseET, theirEmail, clean, AUTO, CLOSE_LINE };
+module.exports = { config, decide, followUpDate, parseET, theirEmail, clean, AUTO, CLOSE_LINE, asksIfBot };
