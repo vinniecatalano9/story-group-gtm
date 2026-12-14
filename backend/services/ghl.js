@@ -95,7 +95,9 @@ const STAGE_DEFAULTS = {
   contacted: 'Contact #1',     // any sent step or a Hit once call
   qualified: 'Contact #1',     // Talked yes: reached, no meeting yet ("Qualified" in LMD_Ads comes after the call, a rep's move)
   meeting: 'Booked Meeting',   // meeting booked
-  unqualified: 'Closed Lost',  // LMD_Ads has one lost column; the reason says which
+  // Unqualified (Vincent, 12/13): its own column beside Closed Lost, "not lost,
+  // just unqualified". Falls back to Closed Lost if the pipeline has no such column.
+  unqualified: 'Unqualified',
   lost: 'Closed Lost',
   won: null,                   // won happens in the Sales pipeline, not here
 };
@@ -346,17 +348,21 @@ async function lostReasons() {
 }
 
 /**
- * Close an opportunity as won or lost. A lost close moves the card to the
- * role's column first (lost or unqualified) and sets the lost reason when GHL
- * has one by that name; the reason always goes in the returned line.
- * An opportunity someone already closed is left as is.
+ * Close an opportunity as won, lost or abandoned. A lost or abandoned close
+ * moves the card to the role's column first (lost or unqualified; Closed Lost
+ * when the pipeline has no column for the role) and a lost close sets the lost
+ * reason when GHL has one by that name; the reason always goes in the returned
+ * line. Unqualified closes as abandoned, GHL's "not won, not lost" status
+ * (Vincent, 12/13). An opportunity someone already closed is left as is.
  */
 async function closeOpp(oppId, status, { reason = '', role = null } = {}) {
+  if (!['won', 'lost', 'abandoned'].includes(status)) throw new Error(`can't close an opportunity as "${status}"`);
   const o = await getOpp(oppId);
   if (!o) throw new Error('opportunity not found');
   if (o.status !== 'open') return { changed: false, status: o.status };
   const p = await pipeline();
-  const column = o.pipelineId === p.id ? await stageFor(role || (status === 'won' ? 'won' : 'lost')) : null;
+  const want = role || (status === 'won' ? 'won' : 'lost');
+  const column = o.pipelineId === p.id ? (await stageFor(want)) || (status === 'won' ? null : await stageFor('lost')) : null;
   if (column && column.id !== o.pipelineStageId) {
     await api('PUT', `/opportunities/${oppId}`, { pipelineId: p.id, pipelineStageId: column.id }).catch(e => console.warn('[ghl] close column move failed:', e.message));
   }
@@ -366,7 +372,7 @@ async function closeOpp(oppId, status, { reason = '', role = null } = {}) {
     if (r) body.lostReasonId = r.id;
   }
   await api('PUT', `/opportunities/${oppId}/status`, body);
-  return { changed: true, status, reason_set: !!body.lostReasonId };
+  return { changed: true, status, reason_set: !!body.lostReasonId, column: column ? column.name : null };
 }
 
 // ── Links ────────────────────────────────────────────────────────────────────

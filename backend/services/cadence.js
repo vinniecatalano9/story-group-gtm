@@ -254,7 +254,13 @@ async function startLead(email) {
     try { await verifyLeadEmail(lead.email); } catch (e) { await saveLead(lead.email, { email_check_error: e.message }); }
     Object.assign(lead, await getLead(lead.email));
   }
-  if (!canEmail(lead) && !canText(lead) && !emailHeld(lead)) throw new Error('No working channel: no deliverable email and no textable phone');
+  if (!canEmail(lead) && !canText(lead) && !emailHeld(lead)) {
+    const why = await closeUnreachable(lead.email);
+    const e = new Error(`No working channel: no deliverable email and no textable phone${why ? ` (${why}). Closing it as Unqualified in ${crmName()}` : ''}`);
+    e.code = 'NO_CHANNEL';
+    e.why = why;
+    throw e;
+  }
   const last = toDate(lead.email1_sent_at);
   if (last && Date.now() - last.getTime() < RESTART_DAYS * 864e5) throw new Error(`Email 1 already went out ${shortDate(last, lead.tz)}; one first email per lead per ${RESTART_DAYS} days`);
   await saveLead(lead.email, {
@@ -926,15 +932,59 @@ async function markChannelDead(email, channel, reason, { invalid = false } = {})
   const fresh = await getLead(lead.email);
   const left = canEmail(fresh) || canText(fresh) || emailHeld(fresh);
   const line = isEmail ? `${what}, texts only` : 'Texts failed, email only';
+  if (!left && !lead.running) {
+    // Not in a cadence yet (Clearout on import runs before intake saves the
+    // form's SMS consent: BRO MIKE, 12/11). startLead decides once it knows,
+    // and closes the lead as Unqualified there if nothing works.
+    await saveLead(lead.email, { state: 'dead', sheet_dirty: true });
+    return;
+  }
   await logToNutshell(fresh, `${today(fresh.tz)} ${what}. ${left ? line : 'No working channel left; cadence ended'}.\n\n${String(reason).slice(0, 500)}`);
   if (!left) {
     await saveLead(lead.email, { running: false, state: 'dead', next_step: null, next_due_at: null, next_touch_label: '', sheet_dirty: true });
     await slots.releaseHolds(holdKey(lead.email));
-    await ping(`❌ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()} and there's no other way to reach them. Cadence ended.\n${esc(String(reason).slice(0, 300))}`);
+    const closed = await closeUnreachable(lead.email);
+    await ping(`❌ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()} and there's no other way to reach them. Cadence ended.${closed ? ` Closing it as Unqualified in ${crmName()} (${NO_CONTACT}).` : ''}\n${esc(String(reason).slice(0, 300))}`);
   } else {
     await ping(`⚠️ <b>${esc(fullName(fresh))}</b>: ${what.toLowerCase()}. ${line}.\n${esc(String(reason).slice(0, 300))}`);
     if (fresh.running) await refreshNext(lead.email);
   }
+}
+
+// ── No valid email or phone (Vincent, 12/13) ─────────────────────────────────
+// No working email (none, bounced, Clearout invalid, or his "No emails") and no
+// textable phone (none, no SMS consent, texts failed): the lead closes in the
+// CRM as Unqualified on its own, with this reason, instead of a dead cadence,
+// an open deal and a NEEDS YOU card. Only a lead nobody has reached yet: once
+// they talked, booked or texted STOP, that outcome stands.
+const NO_CONTACT = 'No valid email or phone';
+const crmName = () => (require('./ghl').on('cadence') ? 'Go High Level' : 'Nutshell');
+
+/** Why nothing reaches this lead, in plain words: "email invalid (Mailbox not found), no SMS consent on record". */
+function unreachableWhy(lead) {
+  const c = lead.email_check || {};
+  const email = !realEmail(lead) ? 'no email'
+    : lead.email_bounced ? 'email bounced'
+    : lead.email_bad ? (c.status === 'invalid' ? `email invalid${c.desc ? ` (${c.desc})` : ''}` : 'email could not be verified')
+    : '';
+  const phone = !lead.phone ? 'no phone'
+    : lead.sms_failed ? 'texts failed'
+    : lead.email_only ? 'no textable phone'
+    : require('./leadForm').textBlock(lead) || '';
+  return [email, phone].filter(Boolean).join(', ');
+}
+
+/** Close an unreachable lead as Unqualified in the CRM, once. Returns the reason, or null when it doesn't apply. */
+async function closeUnreachable(email) {
+  const lead = await getLead(email);
+  if (!lead || lead.unreachable_closed_at || lead.opted_out_at) return null;
+  if (canEmail(lead) || canText(lead) || emailHeld(lead)) return null;
+  if (lead.track && lead.track !== 'intro') return null;
+  const why = unreachableWhy(lead);
+  await saveLead(lead.email, { unreachable_closed_at: new Date(), unreachable_why: why, sheet_dirty: true });
+  await addTimeline(lead.email, timelineEntry('outcome', { outcome: 'no_contact', text: `Unqualified: ${NO_CONTACT} (${why})` }));
+  await logToNutshell(lead, `${today(lead.tz)} Unqualified: ${NO_CONTACT} (${why}). No cadence.`, { outcome: 'no_contact' });
+  return why;
 }
 
 /** Approve (with optional edits) from the card's page. Sends now if it can. */
@@ -1535,20 +1585,29 @@ async function logToNutshell(lead, text, { outcome = null, contacted = false } =
 // Notes go on the contact (GHL has no notes on opportunities). One opportunity
 // per contact in the pipeline, so "the lead" is the contact's opportunity there:
 // no name matching, no "two leads with this name" case.
-const GHL_CLOSE = { not_qualified: ['Not a strategic fit', 'unqualified'], not_interested: ['Said no', 'lost'], no_response: ['Never responded', 'lost'] };
+// Unqualified closes as abandoned in the Unqualified column, not Lost (Vincent,
+// 12/13: "it's not like we lost, it's just unqualified"); the reason is in the note.
+const GHL_CLOSE = {
+  not_qualified: ['Not a strategic fit', 'unqualified', 'abandoned'],
+  no_contact: [NO_CONTACT, 'unqualified', 'abandoned'],
+  not_interested: ['Said no', 'lost', 'lost'],
+  no_response: ['Never responded', 'lost', 'lost'],
+};
 const GHL_ROLE = { contacted: 'contacted', hit_once: 'contacted', talked_yes: 'qualified', meeting: 'meeting' };
 
 async function ghlApplyStage(lead, oppId, outcome) {
   const ghl = require('./ghl');
   if (GHL_CLOSE[outcome]) {
-    const [why, role] = GHL_CLOSE[outcome];
+    const [why, role, status] = GHL_CLOSE[outcome];
+    const as = status === 'abandoned' ? 'Unqualified' : 'Lost';
     try {
-      const r = await ghl.closeOpp(oppId, 'lost', { reason: why, role });
-      if (!r.changed) return `GHL opportunity already ${r.status}, left as is (wanted Lost, ${why})`;
+      const r = await ghl.closeOpp(oppId, status, { reason: why, role });
+      if (!r.changed) return `GHL opportunity already ${r.status}, left as is (wanted ${as}, ${why})`;
+      if (status === 'abandoned') return `GHL opportunity moved to ${r.column || 'its column'} and closed as Abandoned (Unqualified: ${why})`;
       return `GHL opportunity closed as Lost (${why})${r.reason_set ? '' : ': reason is in this note only, GHL has no lost reason by that name'}`;
     } catch (e) {
-      await needsYou('fix this in Go High Level by hand', `Go High Level: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it Lost, ${why}: ${ghl.oppUrl(oppId)}`);
-      return 'Asked Vincent to mark Lost in Go High Level';
+      await needsYou('fix this in Go High Level by hand', `Go High Level: couldn't close <b>${esc(fullName(lead))}</b> (${esc(e.message)}). Mark it ${as}, ${why}: ${ghl.oppUrl(oppId)}`);
+      return `Asked Vincent to mark ${as} in Go High Level`;
     }
   }
   const role = GHL_ROLE[outcome];
@@ -1752,7 +1811,7 @@ async function applyStage(lead, leadId, outcome) {
  * Column M "Touches So Far": what really happened, in order. Sent steps,
  * replies, calls (services/cadenceCalls.js) and outcomes; skipped, queued or unapproved steps don't count.
  */
-const OUTCOME_SHORT = { hit_once: 'Hit once', talked_yes: 'Talked yes', meeting: 'Meeting yes', not_interested: 'Not interested', not_qualified: 'Not qualified', stop: 'Stopped', no_show: 'No-show', booked_other: 'Booked (other rep)' };
+const OUTCOME_SHORT = { hit_once: 'Hit once', talked_yes: 'Talked yes', meeting: 'Meeting yes', not_interested: 'Not interested', not_qualified: 'Not qualified', stop: 'Stopped', no_show: 'No-show', booked_other: 'Booked (other rep)', no_contact: 'Unqualified (no valid email or phone)' };
 function touchesSoFar(lead) {
   const rc = require('./ringcentral');
   return [...(lead.timeline || [])]
@@ -2012,6 +2071,6 @@ async function status() {
 module.exports = {
   MODE, importLeads, updateLead, startLead, setOutcome, markNoShow, listLeads, getLead, refreshNext, nextStep,
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
-  approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
+  approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
 };

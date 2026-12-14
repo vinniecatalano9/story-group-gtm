@@ -155,6 +155,26 @@ const crmIds = owner => (!owner || !owner.lead_id ? {} : typeof owner.lead_id ==
   ? { ghl_opp_id: owner.lead_id, ...(owner.contact_id ? { ghl_contact_id: owner.contact_id } : {}) }
   : { nutshell_lead_id: owner.lead_id });
 
+/**
+ * A form lead with no email and no phone at all never becomes a cadence lead,
+ * so its GHL opportunity (Vincent's only) closes as Unqualified here (Vincent,
+ * 12/13). Returns a line for the Telegram message, or '' when nothing was done.
+ */
+async function closeNoContactOpp(owner) {
+  if (!onGhl() || !owner || owner.status !== 'mine' || typeof owner.lead_id !== 'string') return '';
+  const ghl = require('./ghl');
+  const { NO_CONTACT } = require('./cadence');
+  try {
+    const r = await ghl.closeOpp(owner.lead_id, 'abandoned', { role: 'unqualified', reason: NO_CONTACT });
+    if (!r.changed) return `Go High Level: already ${r.status}, left as is.`;
+    if (owner.contact_id) await ghl.addNote(owner.contact_id, `Unqualified: ${NO_CONTACT} (no email and no phone on the form).`, ghl.ME()).catch(e => console.warn('[intake] GHL note:', e.message));
+    return `Closed as Unqualified in Go High Level (${NO_CONTACT}).`;
+  } catch (e) {
+    console.warn('[intake] GHL unqualified close failed:', e.message);
+    return `Couldn't close it in Go High Level (${e.message}): ${ghl.oppUrl(owner.lead_id)}`;
+  }
+}
+
 async function nutshellOwner(p, at) {
   if (onGhl()) return require('./ghl').ownerOf({ email: p.email, phone: p.phone });
   const nutshell = require('./nutshell');
@@ -339,7 +359,8 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
     out.skipped.push(`${p.email || p.phone || p.full_name}: ${d.why}`);
     if (d.action === 'no_channel') {
       const found = Object.entries({ name: p.full_name, email: p.email, phone: p.phone_raw, role: p.role, frustration: p.frustration }).filter(([, v]) => v).map(([k, v]) => `${k}: ${esc(v)}`).join('\n') || '(nothing)';
-      await ping(`⚠️ ${esc(source)} (${esc(at ? new Date(at).toLocaleString('en-US', { timeZone: 'America/Chicago' }) : '')} CT) has no email and no textable phone, so nothing was added.\n\n${found}`);
+      const closed = await closeNoContactOpp(owner);
+      await ping(`⚠️ ${esc(source)} (${esc(at ? new Date(at).toLocaleString('en-US', { timeZone: 'America/Chicago' }) : '')} CT) has no email and no textable phone, so nothing was added.${closed ? `\n${esc(closed)}` : ''}\n\n${found}`);
     } else if (d.action === 'duplicate' && !d.other_rep) { // another rep's lead resubmitted: no Telegram (10/23)
       await ping(`🔁 ${esc(source)} for <b>${who}</b>: ${esc(d.why)}. Nothing added, no new cadence.`);
     }
@@ -378,7 +399,13 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
   } catch (e) {
     await ref.update({ status: 'start_failed', error: e.message });
     out.skipped.push(`${p.email || p.phone}: start failed (${e.message})`);
-    await cadence.needsYou('start this lead by hand, or ask Claude why it failed', `⚠️ New ad lead <b>${who}</b> is in sheet row ${row}, but the cadence didn't start: ${esc(e.message)}`);
+    if (e.code === 'NO_CHANNEL') {
+      // No valid email or phone (Vincent, 12/13): closed as Unqualified on its own, so FYI, not NEEDS YOU.
+      const contact = [p.email, p.phone || p.phone_raw].filter(Boolean).map(esc).join(' · ');
+      await ping(`❌ New ad lead <b>${who}</b> (sheet row ${row}) has no valid email or phone${e.why ? ` (${esc(e.why)})` : ''}, so no cadence.${e.why ? ` Closing it as Unqualified in ${crmName()}.` : ''}${contact ? `\n${contact}` : ''}`);
+    } else {
+      await cadence.needsYou('start this lead by hand, or ask Claude why it failed', `⚠️ New ad lead <b>${who}</b> is in sheet row ${row}, but the cadence didn't start: ${esc(e.message)}`);
+    }
   }
   return 'added';
 }
