@@ -58,6 +58,9 @@ function config(env = process.env) {
     types: list(env.REPLY_AGENT_TYPES, Object.keys(AUTO).join(',')),
     channels: list(env.REPLY_AGENT_CHANNELS, 'linkedin,email'),
     minConfidence: Number(env.REPLY_AGENT_MIN_CONFIDENCE || 0.85),
+    // Closing with nothing sent ("we're ok for now", a flat no) needs less
+    // certainty than sending words (Vincent, 12/13: Adam Greene sat at 0.82).
+    closeMinConfidence: Number(env.REPLY_AGENT_CLOSE_MIN_CONFIDENCE || 0.75),
     repeatMinSim: Number(env.REPLY_AGENT_REPEAT_SIM || 0.55),
     dailyCap: Number(env.REPLY_AGENT_DAILY_CAP || 40),
     perLeadCap: Number(env.REPLY_AGENT_PER_LEAD_CAP || 3), // automatic actions per lead per 7 days
@@ -91,8 +94,6 @@ function wrongPersonLine(company) {
   const whose = co ? `${co}'s` : 'your';
   return `Appreciate you saying so. Who's the right person to talk to about ${whose} press and visibility? Happy to go straight to them.`;
 }
-// A door-open no names the door. "Not a fit" or "No thanks" alone is a flat no: no reply.
-const DOOR_OPEN = /keep (me|us|you) in mind|some ?day|down the (road|line)|stay in touch|in the future|future reference|another time|reach (back )?out (again|later)|circle back|not (right )?now|at this time|for now|yet\b|maybe later/i;
 // They pointed us at someone by name or email: Vincent takes it from there.
 const NAMES_CONTACT = /@|reach out to|contact (him|her|them|our)|talk to|speak (with|to)|connect with|cc'?d|copied/i;
 // Moving a meeting that already exists is Vincent's.
@@ -178,7 +179,9 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
     return { ...out, action: failed.length ? 'TAP' : 'PASS', gates, failed };
   }
 
-  gate('confidence', Number(cls && cls.confidence) >= cfg.minConfidence, `confidence ${cls && cls.confidence}`);
+  const closing = kind === 'close_line' || kind === 'no_reply';
+  const bar = closing ? cfg.closeMinConfidence : cfg.minConfidence;
+  gate('confidence', Number(cls && cls.confidence) >= bar, `confidence ${cls && cls.confidence}, needs ${bar}`);
   gate('not_known', !(cls && cls.known_relationship) && !KNOWN_RELATIONSHIP.test(text) && !blocklisted && !TEAM.test(reply.full_name || ''),
     'client, someone we know, or on the do-not-auto list');
   gate('no_media_or_deal', !MEDIA_OR_DEAL.test(text), 'media, investor, acquisition or legal words');
@@ -253,9 +256,10 @@ function decide({ cls, channel, reply = {}, thread = null, facts = null, slots =
       break;
     }
     case 'close_line':
-      // A flat no the model called soft: no reply, per Vincent.
-      if (!DOOR_OPEN.test(text)) { action = 'CLOSE'; break; }
-      msg = CLOSE_LINE;
+      // "We're ok for now" and every other soft no: no reply, just close it
+      // (Vincent, 12/13: "There's no reason for us to respond"). The close
+      // line it used to send for a door-open no is retired.
+      action = 'CLOSE';
       break;
     case 'no_reply':
       action = 'CLOSE';

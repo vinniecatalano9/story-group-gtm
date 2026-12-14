@@ -167,6 +167,10 @@ router.post('/', async (req, res) => {
       const ref = db.collection('replies').doc(replyId);
       // Reply agent first: shadow logs only; live answers the standard ones itself (then no card).
       Promise.resolve((async () => {
+        // Claude couldn't read it (usually the shared Max plan at its 5-hour
+        // limit, Vincent 12/13): park it and try again every 15 minutes
+        // (services/replyRetry.js) instead of a blank card.
+        if (classification.failed) return require('../services/replyRetry').markForRetry(ref, 'email');
         const saved = (await ref.get()).data();
         const agent = await replyAgent.run({ ref, reply: { ...saved, id: replyId }, channel: 'email', cls: classification, thread, slots: open });
         if (agent.handled) return;

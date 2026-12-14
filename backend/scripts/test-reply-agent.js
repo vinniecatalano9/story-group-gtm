@@ -76,10 +76,20 @@ t('maybe later with no month defaults to three months out', () => {
 t('"in January" said in December is next January', () => {
   assert.equal(p.followUpDate('January', new Date('2026-12-10T00:00:00Z')).date.toISOString().slice(0, 10), '2027-01-01');
 });
-t('keep me in mind gets the close line', () => {
+t('keep me in mind closes with no reply (12/13)', () => {
   const d = p.decide({ ...base, cls: cls('soft_no'), reply: reply('Keep me in mind') });
-  assert.equal(d.action, 'SEND');
-  assert.equal(d.text, p.CLOSE_LINE);
+  assert.equal(d.action, 'CLOSE');
+  assert.equal(d.text, null);
+});
+t("we're ok for now at 0.82 closes with no reply (Adam Greene, 12/13)", () => {
+  const d = p.decide({ ...base, cls: cls('soft_no', { confidence: 0.82 }), reply: reply("Hi Lydia, appreciate you reaching out but we are ok for now. Have a great holiday!") });
+  assert.equal(d.action, 'CLOSE');
+});
+t('a soft no below the close bar goes to a card', () => {
+  assert.equal(p.decide({ ...base, cls: cls('soft_no', { confidence: 0.7 }), reply: reply('ok for now') }).action, 'TAP');
+});
+t('the lower bar is only for closing: a yes at 0.82 still goes to a card', () => {
+  assert.equal(p.decide({ ...base, cls: cls('interested', { confidence: 0.82 }), reply: reply('Sure') }).action, 'TAP');
 });
 t('flat no closes with no reply', () => {
   const d = p.decide({ ...base, cls: cls('not_interested'), reply: reply('No thanks, we have an agency') });

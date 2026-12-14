@@ -571,6 +571,144 @@ function extractTags(lead) {
   return raw.map(t => (typeof t === 'string' ? t : (t && (t.name || t.tag)) || '')).filter(Boolean);
 }
 
+/**
+ * Classify one LinkedIn reply, draft it, run the reply agent, and card it if
+ * the agent leaves it. The webhook calls this, and so does services/replyRetry.js
+ * for a reply Claude couldn't read the first time (retry: true). Everything it
+ * needs is on the reply doc. Never throws. Returns { failed: true } when the
+ * reply was parked for a retry.
+ */
+async function processLinkedInReply({ ref, replyDoc, retry = false, giveUp = false }) {
+  const fullName = replyDoc.full_name || '';
+  const firstName = replyDoc.first_name || '';
+  const companyName = replyDoc.company_name || '';
+  const replyText = replyDoc.reply_text || '';
+  const accountId = replyDoc.heyreach_account_id || null;
+  const campaignName = replyDoc.heyreach_campaign_name || '';
+  const isInterestedTag = !!replyDoc.auto_tag_interested;
+  try {
+    // Thread and open times first, so the draft knows the lane (referral
+    // partner or not) and offers real times from Vincent's calendar.
+    const convo = await fetchConversation({ conversationId: replyDoc.heyreach_conversation_id, name: fullName, accountId });
+    const facts = convo ? threadFacts({ messages: convo.messages || [], accountId }) : null;
+    const lane = facts ? facts.lane : '';
+    // Sales only (Vincent, 2026-12-01): a thread THEY started, outside any of
+    // our campaigns, is someone's own pitch, meeting ask or personal note.
+    // Closed with no draft and no card; left unread in HeyReach.
+    if (lane === 'inbound' && !campaignName) {
+      await ref.update({ handled: true, handled_reason: 'not_our_outreach', handled_at: new Date(), classification: 'other' });
+      console.log(`[heyreach webhook] ${fullName || ref.id} started the thread outside our campaigns: closed, no card`);
+      return { closed: true };
+    }
+    // Retry of a reply Claude couldn't read earlier: if someone answered it
+    // in HeyReach meanwhile (our message is last), it's done. No card.
+    if (retry && facts && facts.lastFromThem === false) {
+      await ref.update({ handled: true, handled_reason: 'answered_while_retrying', handled_at: new Date() });
+      console.log(`[heyreach webhook] ${fullName || ref.id} was answered by hand while waiting on Claude: closed, no card`);
+      return { closed: true };
+    }
+    // Reply agent v2: the whole thread goes to the drafter, and times come
+    // from Vincent's GHL calendar (Google free/busy if GHL can't answer).
+    const thread = replyAgent.linkedinThread(convo);
+    const open = await replyAgent.findReplySlots({ forReplyId: ref.id }).catch(e => { console.warn('[heyreach webhook] slots:', e.message); return null; });
+    const draftSlots = toDraftSlots(open);
+    const cls = await classifyReply({
+      channel: 'linkedin',
+      email: null,
+      company: companyName,
+      replyText,
+      firstName,
+      slots: draftSlots,
+      lane,
+      campaignName,
+      thread,
+      location: require('../lib/localTime').locationOf(replyDoc),
+    });
+    // Claude couldn't read it (usually the shared Max plan at its 5-hour
+    // limit, Vincent 12/13): park it and try again every 15 minutes instead
+    // of a blank card. After REPLY_RETRY_MAX_HOURS the retry passes giveUp
+    // and it goes to a card as before, so nothing is lost.
+    if (cls.failed && !giveUp) {
+      await require('../services/replyRetry').markForRetry(ref, 'linkedin');
+      return { failed: true };
+    }
+    const update = {
+      classification: cls.classification || 'other',
+      sentiment: cls.sentiment || 'neutral',
+      summary: cls.summary || '',
+      suggested_macro: cls.suggested_macro || 'NONE',
+      suggested_action: cls.suggested_action || '',
+      draft_response: cls.draft_response || '',
+      // SOP v2 Rules 3 and 4 — the tag and the sub-sequence ride along with
+      // every draft. As of Jul 27, 27 replies were untagged and 0 of 11
+      // positives were in a sub-sequence.
+      tag: cls.tag || '',
+      subsequence: cls.subsequence || '',
+      followups_recommended: Number(cls.followups_recommended) || 0,
+      lane,
+    };
+    // Heyreach auto-tagged this lead Interested — never let it land without
+    // a draft. Fall back to the playbook's INTERESTED soft ask (LinkedIn split).
+    if (isInterestedTag && !update.draft_response) {
+      const fn = firstName || 'there';
+      update.classification = 'interested';
+      update.sentiment = 'positive';
+      update.suggested_macro = 'INTERESTED_SOFT_ASK';
+      update.suggested_action = 'Reply with two specific times. No link on LinkedIn.';
+      update.tag = 'Interested';
+      update.subsequence = 'Call Time Sent';
+      // Vincent's own line, one message, real times when the calendar answered.
+      // A video thread sends the example clip first (that is what they said yes to).
+      update.draft_response = offerFor(campaignName) === 'video'
+        ? videoSendDraft({ channel: 'linkedin', firstName, company: companyName, slots: draftSlots })
+        : open && open.day
+          ? `Message 1: Great. Are you free ${open.day} at ${open.time1} or ${open.time2} EST?`
+          : `Message 1: Great. Are you free [day] at [time] or [time] EST?`;
+      if (offerFor(campaignName) === 'video') { update.suggested_macro = 'SEND_VIDEO'; update.suggested_action = 'Send the example clip, then two times.'; }
+    }
+    // This draft is current. Without the stamp cron/reclassify redrafted every
+    // webhook reply minutes later and the Reply Bot card (sent from this draft)
+    // and the doc went separate ways. A failed classification stays unstamped
+    // so the cron retries it.
+    if (!cls.failed) update.reclassified_at = new Date();
+    // A no never reaches the board. Classified, tagged and closed in one
+    // step, so nobody spends attention on a conversation that is over.
+    // Rejecting PAID placement is exempt — that is the earned-not-paid
+    // misread and it stays for a human.
+    // A soft no ("we're ok for now") is exempt too: the reply agent closes it with no reply when it's sure (12/13).
+    if ((update.classification === 'not_interested' || (update.tag === 'Not Interested' && update.classification !== 'soft_no')) && !paidMisread(replyText)) {
+      update.handled = true;
+      update.handled_reason = 'closed_hard_no_or_no_budget';
+      update.tag = 'Not Interested';
+      update.subsequence = '';
+    }
+    await ref.update(update);
+    if (!update.handled && draftOffersSlots(update.draft_response, open)) await holdSlots(open, { replyId: ref.id, name: fullName || '' });
+    console.log(`[heyreach webhook] Classified ${ref.id} as ${cls.classification}${update.handled ? ' (auto-closed)' : ''}`);
+    // Shadow auto-reply: records what it would have done. Never sends.
+    let shadow = null;
+    if (autoReplyConfig().mode !== 'off') {
+      shadow = await evaluateReply({ ref, reply: { ...replyDoc, ...update }, conversation: convo });
+    }
+    // Reply agent v2. Shadow (default) only logs what it would do. Live
+    // sends the standard answers itself; then there is no card.
+    const agent = await replyAgent.run({ ref, reply: { ...replyDoc, ...update, id: ref.id }, channel: 'linkedin', cls, thread, facts, slots: open });
+    if (agent.handled) return { handled: true };
+    // The reply and its draft go to Vincent's phone (Work Bot) with
+    // Send / Edit / Skip. Only his tap sends. Off unless REPLY_PHONE=on.
+    await offerReply({ ref, reply: { ...replyDoc, ...update }, shadow });
+    return { carded: true };
+  } catch (e) {
+    console.error(`[heyreach webhook] Classify failed for ${ref.id}:`, e.message);
+    // A HeyReach or calendar hiccup used to drop the reply with no card at all.
+    if (!giveUp) {
+      await require('../services/replyRetry').markForRetry(ref, 'linkedin').catch(() => {});
+      return { failed: true, error: e.message };
+    }
+    return { error: e.message };
+  }
+}
+
 router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
   try {
     const payload = req.body || {};
@@ -759,107 +897,7 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
     }
 
     // Fire-and-forget classify-and-draft using the shared playbook
-    (async () => {
-      try {
-        // Thread and open times first, so the draft knows the lane (referral
-        // partner or not) and offers real times from Vincent's calendar.
-        const convo = await fetchConversation({ conversationId: replyDoc.heyreach_conversation_id, name: fullName, accountId });
-        const facts = convo ? threadFacts({ messages: convo.messages || [], accountId }) : null;
-        const lane = facts ? facts.lane : '';
-        // Sales only (Vincent, 2026-12-01): a thread THEY started, outside any of
-        // our campaigns, is someone's own pitch, meeting ask or personal note.
-        // Closed with no draft and no card; left unread in HeyReach.
-        if (lane === 'inbound' && !campaignName) {
-          await ref.update({ handled: true, handled_reason: 'not_our_outreach', handled_at: new Date(), classification: 'other' });
-          console.log(`[heyreach webhook] ${fullName || ref.id} started the thread outside our campaigns: closed, no card`);
-          return;
-        }
-        // Reply agent v2: the whole thread goes to the drafter, and times come
-        // from Vincent's GHL calendar (Google free/busy if GHL can't answer).
-        const thread = replyAgent.linkedinThread(convo);
-        const open = await replyAgent.findReplySlots({ forReplyId: ref.id }).catch(e => { console.warn('[heyreach webhook] slots:', e.message); return null; });
-        const draftSlots = toDraftSlots(open);
-        const cls = await classifyReply({
-          channel: 'linkedin',
-          email: null,
-          company: companyName,
-          replyText,
-          firstName,
-          slots: draftSlots,
-          lane,
-          campaignName,
-          thread,
-          location: require('../lib/localTime').locationOf(replyDoc),
-        });
-        const update = {
-          classification: cls.classification || 'other',
-          sentiment: cls.sentiment || 'neutral',
-          summary: cls.summary || '',
-          suggested_macro: cls.suggested_macro || 'NONE',
-          suggested_action: cls.suggested_action || '',
-          draft_response: cls.draft_response || '',
-          // SOP v2 Rules 3 and 4 — the tag and the sub-sequence ride along with
-          // every draft. As of Jul 27, 27 replies were untagged and 0 of 11
-          // positives were in a sub-sequence.
-          tag: cls.tag || '',
-          subsequence: cls.subsequence || '',
-          followups_recommended: Number(cls.followups_recommended) || 0,
-          lane,
-        };
-        // Heyreach auto-tagged this lead Interested — never let it land without
-        // a draft. Fall back to the playbook's INTERESTED soft ask (LinkedIn split).
-        if (isInterestedTag && !update.draft_response) {
-          const fn = firstName || 'there';
-          update.classification = 'interested';
-          update.sentiment = 'positive';
-          update.suggested_macro = 'INTERESTED_SOFT_ASK';
-          update.suggested_action = 'Reply with two specific times. No link on LinkedIn.';
-          update.tag = 'Interested';
-          update.subsequence = 'Call Time Sent';
-          // Vincent's own line, one message, real times when the calendar answered.
-          // A video thread sends the example clip first (that is what they said yes to).
-          update.draft_response = offerFor(campaignName) === 'video'
-            ? videoSendDraft({ channel: 'linkedin', firstName, company: companyName, slots: draftSlots })
-            : open && open.day
-              ? `Message 1: Great. Are you free ${open.day} at ${open.time1} or ${open.time2} EST?`
-              : `Message 1: Great. Are you free [day] at [time] or [time] EST?`;
-          if (offerFor(campaignName) === 'video') { update.suggested_macro = 'SEND_VIDEO'; update.suggested_action = 'Send the example clip, then two times.'; }
-        }
-        // This draft is current. Without the stamp cron/reclassify redrafted every
-        // webhook reply minutes later and the Reply Bot card (sent from this draft)
-        // and the doc went separate ways. A failed classification stays unstamped
-        // so the cron retries it.
-        if (!cls.failed) update.reclassified_at = new Date();
-        // A no never reaches the board. Classified, tagged and closed in one
-        // step, so nobody spends attention on a conversation that is over.
-        // Rejecting PAID placement is exempt — that is the earned-not-paid
-        // misread and it stays for a human.
-        // A door-open no (soft_no) is exempt too: it gets Vincent's close line.
-        if ((update.classification === 'not_interested' || (update.tag === 'Not Interested' && update.classification !== 'soft_no')) && !paidMisread(replyText)) {
-          update.handled = true;
-          update.handled_reason = 'closed_hard_no_or_no_budget';
-          update.tag = 'Not Interested';
-          update.subsequence = '';
-        }
-        await ref.update(update);
-        if (!update.handled && draftOffersSlots(update.draft_response, open)) await holdSlots(open, { replyId: ref.id, name: fullName || '' });
-        console.log(`[heyreach webhook] Classified ${ref.id} as ${cls.classification}${update.handled ? ' (auto-closed)' : ''}`);
-        // Shadow auto-reply: records what it would have done. Never sends.
-        let shadow = null;
-        if (autoReplyConfig().mode !== 'off') {
-          shadow = await evaluateReply({ ref, reply: { ...replyDoc, ...update }, conversation: convo });
-        }
-        // Reply agent v2. Shadow (default) only logs what it would do. Live
-        // sends the standard answers itself; then there is no card.
-        const agent = await replyAgent.run({ ref, reply: { ...replyDoc, ...update, id: ref.id }, channel: 'linkedin', cls, thread, facts, slots: open });
-        if (agent.handled) return;
-        // The reply and its draft go to Vincent's phone (Work Bot) with
-        // Send / Edit / Skip. Only his tap sends. Off unless REPLY_PHONE=on.
-        await offerReply({ ref, reply: { ...replyDoc, ...update }, shadow });
-      } catch (e) {
-        console.error(`[heyreach webhook] Classify failed for ${ref.id}:`, e.message);
-      }
-    })();
+    processLinkedInReply({ ref, replyDoc }).catch(e => console.error(`[heyreach webhook] Classify failed for ${ref.id}:`, e.message));
 
     res.json({ ok: true, id: ref.id });
   } catch (e) {
@@ -869,3 +907,4 @@ router.post('/webhook', express.json({ limit: '2mb' }), async (req, res) => {
 });
 
 module.exports = router;
+module.exports.processLinkedInReply = processLinkedInReply;

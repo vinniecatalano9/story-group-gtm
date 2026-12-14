@@ -1002,6 +1002,26 @@ cron.schedule('*/30 * * * *', async () => {
   await syncQueue();
 }, { timezone: 'America/Chicago', recoverMissedExecutions: true });
 
+// Replies Claude couldn't read (shared Max plan at its 5-hour limit): try
+// again every 15 min, then the normal path runs (Vincent, 12/13).
+cron.schedule('7,22,37,52 * * * *', async () => {
+  try {
+    await require('./services/replyRetry').runRetries();
+  } catch (e) {
+    console.error('[cron] reply retry error:', e.message);
+  }
+}, { timezone: 'America/Chicago', recoverMissedExecutions: true });
+
+// A waiting reply card closes once Vincent has had a call with that person
+// (Fireflies recorded it): the call covered it (Vincent, 12/13).
+cron.schedule('12,42 * * * *', async () => {
+  try {
+    await require('./services/closeAfterCall').run();
+  } catch (e) {
+    console.error('[cron] close cards after calls error:', e.message);
+  }
+}, { timezone: 'America/Chicago', recoverMissedExecutions: true });
+
 // Draft backlog: every 10 min, work through replies that have no draft yet.
 // Previously reclassify only ran as a tail step inside queueSync, and only when
 // that run created or refreshed something — so once the queue was in sync, a

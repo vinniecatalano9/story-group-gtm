@@ -23,6 +23,8 @@ const LABELS = {
   'cadence.runDispatcher': 'Ad lead cadence sender',
   'cadence.runIntake': 'New lead intake',
   'reclassify.reclassifyBacklog': 'Reply draft backlog',
+  'replyRetry.runRetries': 'Replies Claude couldn\'t read (retry)',
+  'closeAfterCall.run': 'Close reply cards after a call',
   'queueSync.syncQueue': 'LinkedIn queue sync',
   'subseqEnroll.checkPending': 'Reply follow-up sequences',
   'replyApprovals.reviveDue': 'Snoozed replies come back',

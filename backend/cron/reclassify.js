@@ -25,6 +25,7 @@ function isCandidate(d) {
   if (isMediaOutreach({ email: d.email, company: d.company_name })) return false;
   if ((d.reply_text || '').trim().length < 4) return false; // nothing to classify (empty webhook capture)
   if (d.reclassified_at) return false; // already upgraded to v3, let batches advance
+  if (d.agent_retry) return false; // parked for services/replyRetry.js, which runs the full path
   return true;
 }
 
