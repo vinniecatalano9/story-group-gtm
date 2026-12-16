@@ -382,6 +382,7 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
     await cadence.importLeads([{ sheet_row: row, email: p.email, first_name: cap(p.first_name), last_name: p.last_name, phone: p.phone || p.phone_raw, role: p.role, frustration: p.frustration, company: p.company, source, rep: process.env.AD_LEADS_REP || 'Vincent', notes: '', ...crmIds(owner) }]);
     const key = p.email || `phone:${p.phone}`;
     if (patch.form) await cadence.saveLead(key, patch);
+    await require('./callList').loadAnswers({ email: key, ghl_contact_id: owner && owner.contact_id }); // what they filled out
     const odd = await oddName(p);
     if (odd) await cadence.saveLead(key, { name_odd: true, name_odd_why: odd });
     await cadence.startLead(key);
@@ -390,8 +391,10 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
     out.added.push(key);
     const whose = !owner ? '' : owner.status === 'mine' ? `\n${crmName()}: assigned to you.` : `\n${crmName()}: ${esc(owner.why || 'no owner')} after 15 min, so I treated it as yours. Skip the card if it isn't.`;
     const v = leadForm.view(lead);
-    const details = patch.form ? `\n${[v.timeline && `Timeline: ${v.timeline}`, `Budget: ${v.budget || 'not given'}`, lead.phone && `SMS consent: ${v.consent}`].filter(Boolean).map(esc).join(' · ')}` : `\nNo form details in ${crmName()}.`;
-    await require('./callList').announce(lead, `🆕 New ad lead <b>${who}</b> (${esc(source)}) is in sheet row ${row} and the cadence started.\n${[p.email, p.phone, p.company, p.frustration].filter(Boolean).map(esc).join(' · ')}${details}${c ? `\nClearout: ${esc(c.status)}` : ''}${whose}${odd ? `\nGreeting: "Hello," (name check: ${esc(odd)})` : ''}\nNext: ${esc(lead.next_touch_label || 'see the Ad Leads page')}`);
+    const details = patch.form ? `\n${[v.timeline && `Timeline: ${v.timeline}`, `Budget: ${v.budget || 'not given'}`, lead.phone && `SMS consent: ${v.consent}`].filter(Boolean).map(esc).join(' · ')}` : '';
+    const filled = require('./callList').filledOut(lead);
+    const told = filled.length ? `\n\n<b>What they filled out</b>\n${filled.map(([a, b]) => `${esc(a)}: ${esc(b)}`).join('\n')}\n` : `\nNo form details in ${crmName()}.`;
+    await require('./callList').announce(lead, `🆕 New ad lead <b>${who}</b> (${esc(source)}) is in sheet row ${row} and the cadence started.${told}\n${[p.email, p.phone].filter(Boolean).map(esc).join(' · ')}${details}${c ? `\nClearout: ${esc(c.status)}` : ''}${whose}${odd ? `\nGreeting: "Hello," (name check: ${esc(odd)})` : ''}\nNext: ${esc(lead.next_touch_label || 'see the Ad Leads page')}`);
     // First card now, not on the next tick (speed to lead).
     const q = await cadence.queueDue(key);
     const lag = at ? Math.round((Date.now() - new Date(at)) / 1000) : null;
@@ -467,7 +470,8 @@ async function ghlAssigned(out) {
     const ref = db().collection('lead_intake').doc(`ghl_${o.id}`);
     if ((await ref.get()).exists) continue;
     const contactId = o.contactId || (o.contact && o.contact.id);
-    const k = ghl.contactKeys(contactId ? await ghl.getContact(contactId).catch(() => o.contact) : o.contact);
+    const contact = contactId ? await ghl.getContact(contactId).catch(() => o.contact) : o.contact;
+    const k = ghl.contactKeys(contact);
     if (tooSoon(o.createdAt, k)) continue; // looked at again next minute
     try { await ref.create({ ghl_opp_id: o.id, status: 'claimed', at: new Date() }); } catch { continue; }
     const full = k.name || o.name || '';

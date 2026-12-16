@@ -132,7 +132,8 @@ async function remindTasks({ now = new Date(), dryRun = false } = {}) {
     .sort((a, b) => toDate(b.call_task_set_at) - toDate(a.call_task_set_at));
   if (dryRun || !leads.length) return { due: leads.map(fullName) };
   const url = await makeLink(leads.map(l => l.email));
-  const lines = leads.map((l, i) => `${i + 1}. <b>${esc(fullName(l))}</b>${company(l) ? `, ${esc(company(l))}` : ''} (came in ${dueLabel(toDate(l.call_task_set_at), now).replace(' CT', '')})`);
+  for (let i = 0; i < leads.length; i++) leads[i] = await loadAnswers(leads[i]);
+  const lines = leads.map((l, i) => `${i + 1}. <b>${esc(fullName(l))}</b>${company(l) ? `, ${esc(company(l))}` : ''} (came in ${dueLabel(toDate(l.call_task_set_at), now).replace(' CT', '')})${underName(l)}`);
   await cadence.needsYou(`call ${leads.length === 1 ? fullName(leads[0]) : `${leads.length} leads`} from after hours`, lines.join('\n'), button(leads.length === 1 ? `Call ${leads[0].first_name || 'them'}` : 'Start calling', url));
   for (const l of leads) await cadence.saveLead(l.email, { call_task_reminded: now });
   return { due: leads.map(fullName) };
@@ -158,11 +159,39 @@ async function sendList({ dryRun = false, now = new Date() } = {}) {
   const names = p.leads.map(l => `${fullName(l)}${company(l) ? ` (${company(l)})` : ''}`);
   if (dryRun || !p.leads.length) return { due: p.due, names };
   const url = await makeLink(p.leads.map(l => l.email));
-  await cadence.needsYou(`${p.leads.length} call${p.leads.length === 1 ? '' : 's'} to make`, `${p.leads.map((l, i) => `${i + 1}. <b>${esc(fullName(l))}</b>${company(l) ? `, ${esc(company(l))}` : ''}${tries(l).length ? ` (tried ${tries(l).length}x)` : ''}`).join('\n')}${p.due > p.leads.length ? `\n\n${p.due - p.leads.length} more after these.` : ''}`, button('Start calling', url));
+  for (let i = 0; i < p.leads.length; i++) p.leads[i] = await loadAnswers(p.leads[i]);
+  await cadence.needsYou(`${p.leads.length} call${p.leads.length === 1 ? '' : 's'} to make`, `${p.leads.map((l, i) => `${i + 1}. <b>${esc(fullName(l))}</b>${company(l) ? `, ${esc(company(l))}` : ''}${tries(l).length ? ` (tried ${tries(l).length}x)` : ''}${underName(l)}`).join('\n')}${p.due > p.leads.length ? `\n\n${p.due - p.leads.length} more after these.` : ''}`, button('Start calling', url));
   return { due: p.due, names };
 }
 
 const company = lead => (lead.form && lead.form.company) || lead.company || '';
+
+// ── What they filled out (Vincent, 12/16: "Reply Bot to tell me this info so I don't have to ask") ──
+/** [label, value] lines for Reply Bot and the call page. */
+function filledOut(lead) {
+  const v = require('./leadForm').view(lead);
+  const a = lead.form_answers || [];
+  const has = l => a.some(x => x.label === l);
+  return [
+    ...(has('Role') || !lead.role ? [] : [['Role', lead.role]]),
+    ...a.map(x => [x.label, x.value]),
+    ['Company', v.company], ['Team', v.team], ['Situation', v.situation || (has('Challenge') ? '' : lead.frustration)], ['They wrote', String(v.message || '').slice(0, 500)],
+  ].filter(([, x]) => x);
+}
+/** Read the answers off the GHL contact once and keep them on the lead. Never throws. */
+async function loadAnswers(lead) {
+  if (lead.form_answers || !lead.ghl_contact_id) return lead;
+  try {
+    const contact = await ghl().getContact(lead.ghl_contact_id);
+    if (!contact) return lead;
+    const form_answers = await ghl().formAnswers(contact);
+    await cadence.saveLead(lead.email, { form_answers });
+    return { ...lead, form_answers };
+  } catch (e) { console.warn(`[calls] form answers for ${lead.email}:`, e.message); return lead; }
+}
+/** One short line under a name in a list: role and challenge. */
+const shortAnswers = lead => filledOut(lead).filter(([k]) => ['Role', 'Challenge', 'Situation', 'Wants help with'].includes(k)).slice(0, 2).map(([, x]) => esc(x.slice(0, 90))).join(' · ');
+const underName = lead => { const s = shortAnswers(lead); return s ? `\n     ${s}` : ''; };
 
 // ── Placing the call ─────────────────────────────────────────────────────────
 
@@ -256,8 +285,9 @@ async function pageData(id, i = 0) {
   const link = await loadLink(id);
   if (!link) return null;
   const n = Math.min(Math.max(parseInt(i, 10) || 0, 0), link.emails.length - 1);
-  const lead = await cadence.getLead(link.emails[n]);
-  if (!lead) return null;
+  const found = await cadence.getLead(link.emails[n]);
+  if (!found) return null;
+  const lead = await loadAnswers(found);
   return { link, n, total: link.emails.length, lead, ring_to: await ringTo() };
 }
 
@@ -266,7 +296,7 @@ const when = (at, tz = CT) => { const p = z.parts(toDate(at), tz); return `${p.m
 function pageHtml({ link, n, total, lead, ring_to }, id, { note = '', error = '' } = {}) {
   const h = s => esc(s).replace(/"/g, '&quot;');
   const v = require('./leadForm').view(lead);
-  const rows = [['Company', v.company], ['Team', v.team], ['Situation', v.situation || lead.frustration], ['Timeline', v.timeline], ['Budget', v.budget], ['Good fit', v.fits], ['They wrote', v.message]].filter(([, x]) => x);
+  const rows = [...filledOut(lead), ['Timeline', v.timeline], ['Budget', v.budget], ['Good fit', v.fits]].filter(([, x]) => x);
   const log = (lead.timeline || []).filter(t => ['sent', 'reply', 'call'].includes(t.kind) || t.call_try).sort((a, b) => toDate(b.at) - toDate(a.at)).slice(0, 8)
     .map(t => `<div class="row"><span class="muted">${when(t.at)} CT</span> ${h(t.kind === 'sent' ? `You ${t.channel === 'sms' ? 'texted' : 'emailed'}` : t.kind === 'reply' ? `They replied: ${String(t.text || '').slice(0, 200)}` : t.text || 'Call')}</div>`).join('');
   const local = z.clock(new Date(), lead.tz || 'America/New_York');
@@ -289,4 +319,4 @@ ${lead.ghl_contact_id ? `<a class="btn skip" href="${h(require('./ghl').contactU
 ${n + 1 < link.emails.length ? `<a class="btn skip" href="?i=${n + 1}">Next lead</a>` : ''}`;
 }
 
-module.exports = { announce, callTaskDue, syncTasks, remindTasks, sendList, pickList, needsCall, callHours, placeCall, mark, logTries, pageData, pageHtml, loadLink, makeLink };
+module.exports = { announce, filledOut, loadAnswers, callTaskDue, syncTasks, remindTasks, sendList, pickList, needsCall, callHours, placeCall, mark, logTries, pageData, pageHtml, loadLink, makeLink };

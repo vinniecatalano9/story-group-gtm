@@ -239,6 +239,20 @@ async function contactField(contact, name) {
   return Array.isArray(v) ? v.join(', ') : String(v == null ? '' : v).trim();
 }
 
+// What a lead filled out on the Facebook or website form, for Vincent to read
+// before he calls (12/16). Kept apart from lead.frustration, which changes the email copy.
+const FORM_FIELDS = [['Role', ['FB Lead Role']], ['Challenge', ['FB Lead Frustration', 'Primary Challenge']], ['Found on their own', ['FB Lead Found On Own']], ['Wants help with', ['Service Interest']]];
+async function formAnswers(contact) {
+  const out = [];
+  for (const [label, names] of FORM_FIELDS) {
+    for (const n of names) {
+      const v = await contactField(contact, n);
+      if (v) { out.push({ label, value: v.slice(0, 300) }); break; }
+    }
+  }
+  return out;
+}
+
 /** A contact's email, E.164 phone and name: the shape leadIntake.contactKeys returns. */
 function contactKeys(c) {
   const email = String((c && c.email) || '').toLowerCase();
@@ -511,7 +525,7 @@ async function ownerOf({ email, phone } = {}) {
 module.exports = {
   isConfigured, on, api, USERS, ME, userName, dealPipelineIds,
   pipeline, pipelines, stageFor, stageNames, checkConfig, intakePipelineIds,
-  findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
+  findContact, findOrCreateContact, getContact, contactKeys, contactField, formAnswers, findOrCreateBusiness, addNote, notes,
   searchOpps, documents, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
   pushScorecard, tasksDue, addTask, openTasks, moveTask, completeTask, oppsSince, ownerOf, contactUrl, oppUrl,
 };
