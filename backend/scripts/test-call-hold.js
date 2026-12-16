@@ -7,7 +7,8 @@ const now = Date.now(); const ago = min => new Date(now - min * 6e4);
 let lead, card, sends = [], asked = [];
 const apply = (o, u) => Object.entries(u).forEach(([k, v]) => { const p = k.split('.'); let x = o; while (p.length > 1) { const q = p.shift(); x = x[q] = x[q] || {}; } x[p[0]] = v; });
 const doc = (get, set) => ({ id: 'x', get: async () => ({ exists: !!get(), id: 'x', data: () => get() }), update: async u => apply(get(), u), set });
-const col = name => ({ doc: () => (name === 'ad_leads' ? doc(() => lead) : name === 'cadence_approvals' ? doc(() => card) : doc(() => ({ sms_read_ok: true }), async () => {})), add: async () => {}, where: () => ({ get: async () => ({ docs: [], size: 0 }) }) });
+let settingsDoc = { sms_read_ok: true };
+const col = name => ({ doc: () => (name === 'ad_leads' ? doc(() => lead) : name === 'cadence_approvals' ? doc(() => card) : doc(() => settingsDoc, async () => {})), add: async () => {}, where: () => ({ get: async () => ({ docs: [], size: 0 }) }) });
 stub('services/db.js', { db: { collection: col }, addLog: async () => {}, transcripts: {} });
 let live = [], log = [], down = false;
 const real = require('../services/ringcentral');
@@ -57,5 +58,12 @@ ok(fix({ id: 'n', startTime: new Date().toISOString(), duration: 90, to: { phone
   down = true; log = [];
   r = await run(); ok(/couldn't check/.test(r.status) && !sends.length, `RingCentral down: ${r.status}`);
   down = false; r = await run(); ok(r.status === 'sent' && sends.length === 1, `no call at all: ${r.status}`);
+  // The 10 minute logger must not write "no answer" from a call still going on.
+  const calls = require('../services/callList'); const RC = require('../services/ringcentral');
+  settingsDoc = { checked_to: ago(15) }; cadence.listLeads = async () => [L()];
+  RC.outboundCalls = async () => [{ id: 'old', to: P, at: ago(9), duration: 20, result: 'Call connected', recorded: true }, { id: 'half', to: P, at: ago(2), duration: 0, result: 'IP Phone Offline' }];
+  live = [{ other: null, at: ago(2).toISOString() }];
+  const n1 = (await calls.logTries({ dryRun: true })).logged.length; live = []; const n2 = (await calls.logTries({ dryRun: true })).logged.length;
+  ok(n1 === 1 && n2 === 2, `logger: skips the call you're still on (${n1}), logs it after you hang up (${n2})`);
   console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
 })();

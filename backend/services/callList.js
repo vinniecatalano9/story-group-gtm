@@ -145,12 +145,16 @@ async function logTries({ dryRun = false } = {}) {
   const now = new Date();
   const from = new Date(toDate(meta.checked_to).getTime() - 20 * 6e4); // the log lags a call by a minute or two
   const calls = await rc.outboundCalls(from.toISOString());
+  // During a call the log holds a half-finished record (0 seconds, 12/15) that would
+  // read as "no answer". Leave anything from the live call on for a later run.
+  const live = (await rc.liveCalls()).map(c => +new Date(c.at)).filter(Boolean);
+  const upTo = live.length ? Math.min(now, Math.min(...live) - 6e4) : +now;
   const out = { seen: calls.length, logged: [] };
   if (calls.length) {
     const byPhone = new Map((await cadence.listLeads()).filter(l => rc.toE164(l.phone)).map(l => [rc.toE164(l.phone), l]));
     for (const c of calls) {
       const lead = byPhone.get(rc.toE164(c.to));
-      if (!lead || new Date(c.at) < toDate(meta.checked_to) - 20 * 6e4 || (lead.call_tries || []).some(t => t.id === c.id)) continue;
+      if (!lead || +new Date(c.at) >= upTo || new Date(c.at) < toDate(meta.checked_to) - 20 * 6e4 || (lead.call_tries || []).some(t => t.id === c.id)) continue;
       const talked = c.duration >= TALK_SECONDS() && c.recorded;
       const what = talked ? 'talked' : RESULT(c);
       out.logged.push(`${lead.email}: ${what}`);
@@ -168,7 +172,7 @@ async function logTries({ dryRun = false } = {}) {
       if (!talked) await cadence.logToNutshell(lead, `${label} (${z.clock(at, CT)} CT)`, { contacted: !lead.closed_no_response });
     }
   }
-  if (!dryRun) await settings().set({ checked_to: now }, { merge: true });
+  if (!dryRun) await settings().set({ checked_to: new Date(Math.max(upTo, +toDate(meta.checked_to))) }, { merge: true });
   return out;
 }
 
