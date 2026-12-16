@@ -103,6 +103,32 @@ function matchLead(t, leads) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/** Was this call the booked one? From 30 minutes before the meeting to 3 hours after. */
+function isBookedCall(meetingAt, at) {
+  const m = +(toDate(meetingAt) || 0), t = +(toDate(at) || 0);
+  return !!m && !!t && t >= m - 30 * 6e4 && t <= m + 3 * 36e5;
+}
+
+/**
+ * After a booked call is read, move the card: talked = Show, only a voicemail =
+ * No Show (Vincent, 12/15). Stage only; GHL's appointment status and its no-show
+ * email stay with cron/noshow-watch.js. Only Vincent's own opportunities move.
+ */
+async function markShow(lead, role) {
+  const ghl = require('./ghl');
+  if (!ghl.on('cadence') || !lead.ghl_opp_id) return null;
+  try {
+    const opp = await ghl.getOpp(lead.ghl_opp_id);
+    if (!opp || (opp.assignedTo && opp.assignedTo !== ghl.ME())) return null;
+    const line = await ghl.moveStage(lead.ghl_opp_id, role);
+    if (line) await cadence.addTimeline(lead.email, cadence.timelineEntry('note', { text: line }));
+    return line;
+  } catch (e) {
+    console.warn(`[cadenceCalls] ${role} stage for ${lead.email}:`, e.message);
+    return null;
+  }
+}
+
 async function checkCalls() {
   const leads = (await cadence.listLeads()).filter(l => l.tagged_at && l.state !== 'opted_out');
   if (!leads.length) return { checked: 0 };
@@ -115,6 +141,7 @@ async function checkCalls() {
     if (!lead || (lead.calls_read || []).includes(doc.id)) continue;
     if (new Date(t.date) < toDate(lead.tagged_at)) continue;
     out.checked++;
+    const booked = isBookedCall(lead.meeting_at, t.date); // before setOutcome changes the meeting time
     const ref = db.collection('ad_leads').doc(lead.email);
     const { FieldValue } = require('firebase-admin').firestore;
     try {
@@ -131,6 +158,7 @@ async function checkCalls() {
         // talk_cleared_to: callHold.js stops holding their follow ups for this call.
         await ref.update({ talk_cleared_to: new Date(at.getTime() + 15 * 6e4), last_touch_at: at, last_touch_label: label, sheet_dirty: true, timeline: FieldValue.arrayUnion({ at, kind: 'note', call_try: true, text: label }) });
         await cadence.logToNutshell(lead, label, { contacted: !lead.closed_no_response });
+        if (booked) await markShow(lead, 'no_show');
         continue;
       }
       if (!LABEL[r.outcome] || (r.outcome === 'meeting' && isNaN(new Date(r.meeting_at)))) {
@@ -145,6 +173,8 @@ async function checkCalls() {
       const onGhl = require('./ghl').on('cadence');
       const note = onGhl ? (clean(r.revisit) ? `Revisit: ${clean(r.revisit)}` : '') : callNote(r, t.transcript_url);
       await cadence.setOutcome(lead.email, r.outcome, { meeting_at: r.outcome === 'meeting' ? r.meeting_at : undefined, source: 'set from call transcript', note });
+      // A no closes the deal as Lost instead.
+      if (r.outcome !== 'not_interested' && booked) await markShow(lead, 'show');
       await cadence.ping(`📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: set to <b>${LABEL[r.outcome]}</b>${r.outcome === 'meeting' ? ` (${cadence.esc(new Date(r.meeting_at).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} ET)` : ''}. ${cadence.esc(r.reason || '')}\nWrong? Change it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
       await markCallOnSheet(lead, t, doc.id, r).catch(e => console.warn(`[cadenceCalls] sheet for ${lead.email}:`, e.message));
       out.set++;
@@ -156,4 +186,4 @@ async function checkCalls() {
   return out;
 }
 
-module.exports = { checkCalls, matchLead, prompt, callNote, sheetLine, markCallOnSheet };
+module.exports = { checkCalls, isBookedCall, markShow, matchLead, prompt, callNote, sheetLine, markCallOnSheet };

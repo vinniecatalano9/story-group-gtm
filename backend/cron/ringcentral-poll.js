@@ -8,6 +8,8 @@ const rcCalls = db.collection('ringcentral_calls');
 const LOOKBACK_HOURS = () => Number(process.env.RINGCENTRAL_LOOKBACK_HOURS || 24);
 // Skip voicemail-length and dropped calls — not worth a transcript.
 const MIN_SECONDS = () => Number(process.env.RINGCENTRAL_MIN_SECONDS || 60);
+// A booked call is read even when it's short: it decides Show or No Show (12/15).
+const BOOKED_MIN_SECONDS = 20;
 const MY_EMAIL = () => process.env.SMTP_USER || 'vincent@storygroup.io';
 
 /** Common ways a US number gets stored, so a Firestore `in` query can match it. */
@@ -37,6 +39,14 @@ async function matchLeadByPhone(phone) {
     name: [l.first_name, l.last_name].filter(Boolean).join(' ') || l.name || null,
     company: l.company || l.company_name || null,
   };
+}
+
+/** Is this short call with a lead who had a meeting booked right then? */
+async function isBookedLead(call) {
+  const phone = (call.direction === 'Inbound' ? call.from : call.to)?.phoneNumber;
+  if (!phone || (call.duration || 0) < BOOKED_MIN_SECONDS) return false;
+  const snap = await db.collection('ad_leads').where('phone', 'in', phoneVariants(phone)).get();
+  return snap.docs.some(d => require('../services/cadenceCalls').isBookedCall(d.data().meeting_at, call.startTime));
 }
 
 /**
@@ -79,7 +89,7 @@ async function runPoll() {
         continue;
       }
 
-      if ((call.duration || 0) < MIN_SECONDS()) {
+      if ((call.duration || 0) < MIN_SECONDS() && !(await isBookedLead(call))) {
         await ref.set({ status: 'skipped_short', duration: call.duration, start_time: call.startTime, created_at: new Date() });
         skipped++;
         continue;

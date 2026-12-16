@@ -48,15 +48,18 @@ function phoneFromDescription(d) {
 
 const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/** Is this recording the meeting? Same time, and the prospect's email or the same title. */
+function isRecordingOf(t, event, prospectEmails) {
+  const start = new Date(event.start).getTime();
+  const at = Number(t.date) || 0;
+  if (at < start - 20 * 60e3 || at > start + 90 * 60e3) return false;
+  const parts = (t.participants || []).map(p => String(p).toLowerCase());
+  return prospectEmails.some(e => parts.includes(e)) || (!!norm(t.title) && norm(t.title) === norm(event.title));
+}
+
 /** Fireflies evidence for one meeting: 'show' | 'wait' | 'absent' (no recording of it at all) | null (recorded, nobody but Vincent). */
 async function firefliesSignal(event, prospectEmails, recent, active) {
-  const start = new Date(event.start).getTime();
-  const matches = t => {
-    const at = Number(t.date) || 0;
-    if (at < start - 20 * 60e3 || at > start + 90 * 60e3) return false;
-    const parts = (t.participants || []).map(p => String(p).toLowerCase());
-    return prospectEmails.some(e => parts.includes(e)) || (norm(t.title) && norm(t.title) === norm(event.title));
-  };
+  const matches = t => isRecordingOf(t, event, prospectEmails);
   if ((active || []).some(m => (event.meetLink && m.meeting_link && norm(m.meeting_link) === norm(event.meetLink)) || norm(m.title) === norm(event.title))) return 'wait';
   const found = recent.filter(matches);
   if (!found.length) return 'absent';
@@ -112,18 +115,20 @@ async function findAppointment(contactId, event) {
   return best && best.appt;
 }
 
-async function moveDealToNoShow(contactId) {
+/** Move Vincent's own open deals for this contact to No Show, or to Show. */
+async function moveDeal(contactId, to) {
   const pipes = await ghl.pipelines();
   const from = { LMD_Ads: ['Inbound Lead', 'Lead Assigned', 'Contact #1', 'Booked Meeting'], Sales: ['Booked Closing Call'] };
+  if (to === 'Show') for (const k of Object.keys(from)) from[k].push('No Show');
   const out = [];
   for (const o of await ghl.oppsFor(contactId)) {
     const p = pipes.find(x => x.id === o.pipelineId);
-    if (!p || o.status !== 'open' || !from[p.name]) continue;
+    if (!p || o.status !== 'open' || !from[p.name] || (o.assignedTo && o.assignedTo !== ghl.ME())) continue;
     const cur = p.stages.find(s => s.id === o.pipelineStageId);
-    const target = p.stages.find(s => s.name === 'No Show');
+    const target = p.stages.find(s => s.name === to);
     if (!cur || !target || !from[p.name].includes(cur.name)) continue;
     await ghl.api('PUT', `/opportunities/${o.id}`, { pipelineId: p.id, pipelineStageId: target.id });
-    out.push(`${p.name} ${cur.name} → No Show`);
+    out.push(`${p.name} ${cur.name} → ${to}`);
   }
   return out;
 }
@@ -140,7 +145,13 @@ async function checkOne(event, ctx, { dryRun }) {
   const ageMin = (Date.now() - new Date(event.start).getTime()) / 60e3;
   const base = { event: event.title, start: event.start, email: emails[0], phone, fireflies: ff, ringcentral: ph };
 
-  if (ff === 'show' || ph === 'show') return { ...base, verdict: 'show' };
+  if (ff === 'show' || ph === 'show') {
+    // A 10+ minute recording is a real talk, so the card goes to Show. Shorter calls
+    // wait for the transcript read (cadenceCalls.js): a long voicemail looks the same here.
+    const long = ctx.recent.some(t => (t.duration || 0) >= MEET_MIN_MINUTES && isRecordingOf(t, event, emails));
+    const deal = long && contact && !dryRun ? await moveDeal(contact.id, 'Show').catch(e => [`deal not moved (${e.message})`]) : [];
+    return { ...base, verdict: 'show', ...(deal.length ? { action: deal.join(', ') } : {}) };
+  }
   // Never call it a no-show without reading RingCentral: wait, and after the give-up time ask Vincent instead.
   if (ph === 'error') return ageMin < GIVE_UP_MIN ? { ...base, verdict: 'wait' } : { ...base, verdict: 'unsure', action: "No Meet recording with them and I couldn't read RingCentral, so nothing was marked or sent. Check if you called them" };
   if ((ff === 'wait' || ph === 'wait' || ctx.active === null && ageMin < 60) && ageMin < GIVE_UP_MIN) return { ...base, verdict: 'wait' };
@@ -160,15 +171,15 @@ async function checkOne(event, ctx, { dryRun }) {
   const appt = await findAppointment(contact.id, event).catch(() => null);
   if (!appt) {
     const rb = await ownRebook();
-    const deal = rb && !dryRun && /sent/.test(rb) ? await moveDealToNoShow(contact.id).catch(e => [`deal not moved (${e.message})`]) : [];
-    return { ...base, verdict: 'noshow', contactId: contact.id, action: rb ? `booked by the bot, not in GHL: ${rb}${deal.length ? '; ' + deal.join(', ') : ''}` : 'no GHL appointment (booked outside GHL): no email went out' };
+    const deal = !dryRun ? await moveDeal(contact.id, 'No Show').catch(e => [`deal not moved (${e.message})`]) : [];
+    return { ...base, verdict: 'noshow', contactId: contact.id, action: rb ? `booked by the bot, not in GHL: ${rb}${deal.length ? '; ' + deal.join(', ') : ''}` : `no GHL appointment (booked outside GHL): no email went out${deal.length ? '; ' + deal.join(', ') : ''}` };
   }
   if (appt.assignedUserId && appt.assignedUserId !== ghl.ME()) return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment belongs to ${ghl.userName(appt.assignedUserId)}: left alone` };
   if (['noshow', 'showed', 'cancelled', 'invalid'].includes(appt.appointmentStatus)) return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment already ${appt.appointmentStatus}` };
   if (dryRun) return { ...base, verdict: 'noshow', contactId: contact.id, action: `WOULD mark appointment ${appt.id} noshow (GHL rebook email + task) and move the deal` };
 
   await ghl.api('PUT', `/calendars/events/appointments/${appt.id}`, { appointmentStatus: 'noshow' });
-  const deal = await moveDealToNoShow(contact.id).catch(e => [`deal not moved (${e.message})`]);
+  const deal = await moveDeal(contact.id, 'No Show').catch(e => [`deal not moved (${e.message})`]);
   return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment marked noshow; GHL sends the rebook email and makes the call task${deal.length ? '; ' + deal.join(', ') : ''}` };
 }
 

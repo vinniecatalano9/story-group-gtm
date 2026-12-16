@@ -95,6 +95,8 @@ const STAGE_DEFAULTS = {
   contacted: 'Contact #1',     // any sent step or a Hit once call
   qualified: 'Contact #1',     // Talked yes: reached, no meeting yet ("Qualified" in LMD_Ads comes after the call, a rep's move)
   meeting: 'Booked Meeting',   // meeting booked
+  show: 'Show',                // they talked on a booked call, read from the transcript (12/15)
+  no_show: 'No Show',          // a booked call that was only a voicemail
   // Unqualified (Vincent, 12/13): its own column beside Closed Lost, "not lost,
   // just unqualified". Falls back to Closed Lost if the pipeline has no such column.
   unqualified: 'Unqualified',
@@ -342,6 +344,12 @@ async function moveStage(oppId, role, { quiet = false } = {}) {
   if (role === 'no_reply') {
     const reached = await stageFor('contacted');
     if (cur && reached && cur.position > reached.position) return quiet ? null : `GHL stage left at ${cur.name} (${parked ? 'already there' : 'further along than No Reply'})`;
+  } else if (role === 'no_show') {
+    // Only from Booked Meeting or earlier: never undo a Show.
+    const booked = await stageFor('meeting');
+    if (cur && booked && cur.position > booked.position) return quiet ? null : `GHL stage left at ${cur.name} (already past the booked call)`;
+  } else if (role === 'show' && cur && norm(cur.name) === norm(stageNames().no_show)) {
+    // They missed one, then we talked: No Show sits after Show, so allow the step back.
   } else if (!parked && cur && cur.position >= target.position) return quiet ? null : `GHL stage left at ${cur.name} (already there or past it)`;
   await api('PUT', `/opportunities/${oppId}`, { pipelineId: p.id, pipelineStageId: target.id });
   return `GHL stage set to ${target.name}`;
