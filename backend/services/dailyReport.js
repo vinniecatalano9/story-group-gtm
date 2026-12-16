@@ -2,6 +2,9 @@
 // Michelle's holiday plan (12/15, section 9), sent to Reply Bot on weekdays at
 // 5:15pm Central so he can copy it into Slack.
 //
+// "People called" (Vincent, 12/16) isn't one of Michelle's lines: the different
+// leads he dialed, each counted once. Teammates, family and incoming calls never count.
+//
 // Vincent's leads only: an email, text or call counts when the other person is
 // one of his ad leads or a GHL contact assigned to him. A number that couldn't
 // be read says so; nothing is estimated.
@@ -31,7 +34,8 @@ function ownerCheck(leads) {
     if (email ? emails.has(key) : phones.has(key)) return true;
     if (!seen.has(key)) {
       const c = await ghl.findContact(email ? { email: key } : { phone: num });
-      seen.set(key, !!(c && c.assignedTo === ghl.ME()));
+      // A teammate saved as a contact isn't a lead.
+      seen.set(key, !!(c && c.assignedTo === ghl.ME() && !HOUSE.test(c.email || '')));
     }
     return seen.get(key);
   };
@@ -136,6 +140,7 @@ async function facts({ now = new Date() } = {}) {
       ['New leads received', n(added)],
       ['New leads contacted within 30 minutes', n(fast)],
       ['Outbound calls completed', n(calls)],
+      ['People called', calls && new Set(calls.map(c => rc.toE164(c.to))).size],
       ['Text messages sent', n(texts)],
       ['Emails sent', n(emails)],
       ['Social media conversations', social],
