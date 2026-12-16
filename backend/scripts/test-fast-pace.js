@@ -1,4 +1,4 @@
-// The 4 rounds in 2 days pace, the No Reply move and the call list rules (12/15).
+// The 3 day pace (12/16), the No Reply move and the call list rules.
 // No Firestore, no network. Run: node scripts/test-fast-pace.js
 const path = require('path');
 const stub = (rel, exports) => { const p = require.resolve(path.join(__dirname, '..', rel)); require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
@@ -25,7 +25,7 @@ function walk(lead, email1At) {
     const when = n.step.id === 'email1' ? email1At : n.due;
     if (n.step.id === 'email1') { sim.email1_sent_at = when; sim.day1 = z.dayKey(z.parts(when, TZ)); }
     sim.steps_done[n.step.id] = { status: 'sent', at: when };
-    out.push([n.step.id, when, n.step.round]);
+    out.push([n.step.id, when, n.step.channel]);
   }
   return out;
 }
@@ -33,18 +33,26 @@ const both = { email: 'pat@x.co', phone: '+15125550199', pace: 'fast', sms_conse
 const phoneOk = cadence.canText({ ...both });
 const mailOnly = { email: 'pat@x.co', email_only: true, pace: 'fast' };
 
-for (const [name, when, last] of [['Tue 10am', at(15, 10), 16], ['Tue 1pm', at(15, 13), 16], ['Tue 8pm', at(15, 20), 17], ['Sat noon', at(19, 12), 22], ['Wed before Christmas Eve', at(23, 15), 29]]) {
+const dayOf = d => z.dayKey(z.parts(d, TZ));
+// [name, Email 1 at, the three working days]
+for (const [name, when, days] of [
+  ['Tue 10am', at(15, 10), [15, 16, 17]], ['Tue 4:30pm', at(15, 16, 30), [15, 16, 17]], ['Tue 11pm', at(15, 23), [16, 17, 18]],
+  ['Wed 8:30am', at(16, 8, 30), [16, 17, 18]], ['Thu noon, over the weekend', at(17, 12), [17, 18, 21]], ['Sat noon', at(19, 12), [21, 22, 23]],
+]) {
   const w = walk(both, when);
   console.log(`  ${name}: ${w.map(([id, d]) => `${id} ${show(d)}`).join(' | ')}`);
-  ok(w.length === (phoneOk ? 7 : 3), `${name}: every step goes once`);
-  const byRound = r => w.filter(x => x[2] === r).map(x => x[1]);
-  ok([2, 3, 4].filter(r => byRound(r).length).every(r => byRound(r)[0] - Math.max(...byRound(r - 1)) >= 3 * 36e5), `${name}: rounds at least 3 hours apart`);
+  ok(w.map(x => x[0]).join() === 'email1,text1,text2,email2,text3,goodbye', `${name}: 3 emails and 3 texts, in order`);
+  for (const ch of ['email', 'sms']) { const d = w.filter(x => x[2] === ch).map(x => dayOf(x[1])); ok(new Set(d).size === d.length, `${name}: never two ${ch === 'sms' ? 'texts' : 'emails'} in one day`); }
   ok(w.slice(1).every(([, d]) => { const p = z.parts(d, TZ); return z.isWeekday(p) && p.h + p.min / 60 >= 9.5 && p.h < 18; }), `${name}: after email 1, weekdays 9:30 to 6 only`);
-  if (phoneOk) ok(z.parts(w[w.length - 1][1], TZ).d <= last, `${name}: done by 12/${last}`);
+  const on = id => z.parts(w.find(x => x[0] === id)[1], TZ).d;
+  ok(on('email2') === days[1] && on('text2') === days[1] && on('text3') === days[2] && on('goodbye') === days[2], `${name}: day 2 is 12/${days[1]}, goodbye on 12/${days[2]}`);
 }
 const e = walk(mailOnly, at(15, 10));
-ok(e.map(x => x[0]).join() === 'email1,email2,email3', `email only, Email 4 not approved yet: ${e.map(x => `${x[0]} ${show(x[1])}`).join(' | ')}`);
+ok(e.map(x => x[0]).join() === 'email1,email2,goodbye', `email only: ${e.map(x => `${x[0]} ${show(x[1])}`).join(' | ')}`);
+const lateSend = { ...mailOnly, running: true, track: 'intro', tz: TZ, email1_sent_at: at(15, 10), steps_done: { email1: { status: 'sent', at: at(15, 10) }, text1: { status: 'skipped' }, text2: { status: 'skipped' }, text_intro: { status: 'skipped' }, text3: { status: 'skipped' }, email2: { status: 'sent', at: at(17, 11) } } };
+ok(dayOf(cadence.nextStep({ ...lateSend, steps_done: { ...lateSend.steps_done, email3: { status: 'skipped' }, text4: { status: 'skipped' } } }).due) === dayOf(at(18, 12)), 'Email 2 slipped to day 3: the goodbye waits for the next day');
 const slow = walk({ ...both, pace: undefined }, at(15, 10));
+ok(slow.map(x => x[0]).join() === 'email1,text1,text2,email2,text3,email3,text4', 'old schedule: same steps as before, no goodbye email');
 ok(z.parts(slow[slow.length - 1][1], TZ).d === 28, `leads already running keep the 14 day schedule (ends ${show(slow[slow.length - 1][1])})`);
 
 ok(!cadence.noResponseDue({ pace: 'fast', tz: TZ, last_touch_at: at(16, 14, 30) }, at(17, 14)), 'fast: not No Reply inside a working day');
@@ -58,10 +66,12 @@ const good = { ...L, phone: '+15124441234' };
 ok(calls.needsCall(good, at(16, 10)), 'a running lead with a phone is due a call');
 ok(!calls.needsCall({ ...good, tz: 'America/Los_Angeles' }, at(16, 9, 30)), '9:30am Central is 7:30am in LA: not yet');
 ok(!calls.needsCall({ ...good, call_tries: [{ at: at(16, 9) }] }, at(16, 10)), 'called an hour ago: not again');
-ok(!calls.needsCall({ ...good, call_tries: [1, 2, 3, 4].map(d => ({ at: at(d, 9) })) }, at(16, 10)), '4 tries is the cap');
+ok(!calls.needsCall({ ...good, call_tries: [1, 2, 3, 4].map(d => ({ at: at(d, 9) })) }, at(16, 10)), 'older leads: 4 tries is the cap');
+const tried = n => ({ ...good, pace: 'fast', call_tries: [...Array(n)].map((_, i) => ({ at: at(10 + i, 9) })) });
+ok(calls.needsCall(tried(5), at(16, 10)) && !calls.needsCall(tried(6), at(16, 10)), '3 day pace: 6 tries is the cap');
 ok(!calls.needsCall({ ...good, running: false, state: 'replied' }, at(16, 10)) && !calls.needsCall({ ...good, state: 'opted_out' }, at(16, 10)), 'replied or opted out: no call');
 const p = calls.pickList([...Array(12)].map((_, i) => ({ ...good, email: `a${i}`, track_started_at: at(1 + i, 9) })).concat({ ...good, email: 'new', pace: 'fast', track_started_at: at(2, 9) }), at(16, 10));
-ok(p.due === 13 && p.leads.length === 8 && p.leads[0].email === 'new' && p.leads[1].email === 'a11', 'list: 8 at most, 2 day pace first, then newest');
+ok(p.due === 13 && p.leads.length === 8 && p.leads[0].email === 'new' && p.leads[1].email === 'a11', 'list: 8 at most, 3 day pace first, then newest');
 
 // Stage moves against a pretend GHL.
 (async () => {

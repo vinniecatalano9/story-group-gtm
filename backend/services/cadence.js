@@ -406,8 +406,7 @@ function nextStep(lead) {
   let heldStep = null;
   for (const step of steps) {
     if (done[step.id]) continue;
-    if (step.fastOnly && !fast) return { step, skip: 'not on this schedule' };
-    if (step.onlyWithoutText && canText(lead)) return { step, skip: 'the text covers this' };
+    if (fast ? !step.fast : step.fastOnly) continue; // not part of this lead's schedule
     if (step.channel === 'sms' && !canText(lead)) return { step, skip: lead.sms_failed ? 'texts failed' : require('./leadForm').textBlock(lead) || 'email only' };
     if (step.channel === 'email' && emailHeld(lead)) { heldStep = heldStep || step; continue; } // held, not skipped: goes once Vincent says send
     if (step.channel === 'email' && !canEmail(lead)) return { step, skip: lead.email_bounced ? 'email bounced' : lead.email_bad ? 'email invalid' : 'no email' };
@@ -449,7 +448,7 @@ function nextStep(lead) {
       const prevAt = toDate(done[prev.id] && done[prev.id].at) || new Date();
       return { step, due: intoWindow(new Date(prevAt.getTime() + ((fast && step.fastAfterMinutes) || step.afterMinutes) * 6e4), tz) };
     }
-    if (fast && step.round) return { step, due: roundDue(step, steps, lead) };
+    if (fast) return { step, due: fastDue(step, steps, lead) };
     // Day N: N-1 calendar days after day 1, moved to a weekday, never the same
     // day as the last touch, at the time of day Email 1 went out (or 10am).
     const [y, m, d] = (lead.day1 || z.dayKey(z.parts(new Date(), tz))).split('-').map(Number);
@@ -467,41 +466,35 @@ function nextStep(lead) {
   return heldStep ? { step: heldStep, held: true } : null;
 }
 
-// ── The fast pace: 4 rounds in 2 working days (Vincent, 12/15) ───────────────
-// Round 1 right away, then the next open half day each time: "later that day",
-// "the following morning", "the following afternoon" in Michelle's plan. Rounds
-// sit at least 3 hours apart, weekdays only, in the lead's time zone. Each lead
-// lands up to 25 minutes after the half hour so a batch doesn't go out at once.
+// ── The fast pace: 3 working days (Vincent, 12/16; was 4 rounds in 2 days) ───
+// Michelle on the 12/16 sales call: reach out each day for three days, one email
+// a day, a goodbye on day 3, then No Reply. Day 1 is the day Email 1 went out,
+// or the next working day when it went out at night or on a weekend. Times are in
+// the lead's time zone, plus up to 25 minutes so a batch doesn't go out at once.
 // CADENCE_PACE=slow puts new leads back on the 14 day schedule.
 const PACE = () => (process.env.CADENCE_PACE === 'slow' ? 'slow' : 'fast');
-const ROUND_GAP_MIN = 180;
-const ROUND_PAIR_MIN = 10; // text, then the email, inside one round
-const HALF_DAYS = [[9, 45], [14, 30]];
-const LAST_ROUND_HOUR = 17;
+const DAY1_CUTOFF_HOUR = 17; // later than this, day 1 is the next working day
 
-/** The first half-day start on or after `after`, or `after` itself on a weekday afternoon before 5pm. */
-function roundSlot(after, tz, spread = 0) {
-  let day = z.parts(after, tz);
-  for (let i = 0; i < 15; i++, day = z.addDays(day, 1)) {
-    if (!z.isWeekday(day)) continue;
-    for (const [h, min] of HALF_DAYS) {
-      const t = z.instant(tz, day.y, day.m, day.d, h, min);
-      if (t >= after) return new Date(t.getTime() + spread * 6e4);
-    }
-    if (i === 0 && after <= z.instant(tz, day.y, day.m, day.d, LAST_ROUND_HOUR)) return after;
-  }
-  return after;
+/** Working day `n` of the fast pace (day 1 = 1), as { y, m, d, dow }. */
+function fastDay(lead, n) {
+  const tz = lead.tz || 'America/New_York';
+  const from = toDate(lead.email1_sent_at) || toDate(lead.track_started_at) || new Date();
+  const p = z.parts(from, tz);
+  let day = z.weekdayOnOrAfter(p.h < DAY1_CUTOFF_HOUR ? p : z.addDays(p, 1));
+  for (let i = 1; i < n; i++) day = z.weekdayOnOrAfter(z.addDays(day, 1));
+  return day;
 }
 
-function roundDue(step, steps, lead) {
-  const done = lead.steps_done || {};
+function fastDue(step, steps, lead) {
   const tz = lead.tz || 'America/New_York';
-  const latest = pick => steps.filter(pick).map(s => toDate(done[s.id] && done[s.id].at)).filter(Boolean).sort((a, b) => b - a)[0] || null;
-  const same = latest(s => s.round === step.round);
-  if (same) return intoWindow(new Date(same.getTime() + ROUND_PAIR_MIN * 6e4), tz);
-  const prev = latest(s => s.round < step.round) || toDate(lead.email1_sent_at) || toDate(lead.track_started_at) || new Date();
-  const spread = [...`${lead.email}${step.round}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 26;
-  return intoWindow(roundSlot(new Date(prev.getTime() + ROUND_GAP_MIN * 6e4), tz, spread), tz);
+  const [n, h, min] = step.fast;
+  let day = fastDay(lead, n);
+  // Something went out late: still never two emails (or two texts) in one day.
+  const done = lead.steps_done || {};
+  const last = steps.filter(s => s.channel === step.channel).map(s => toDate(done[s.id] && done[s.id].at)).filter(Boolean).sort((a, b) => b - a)[0];
+  if (last && z.dayKey(day) <= z.dayKey(z.parts(last, tz))) day = z.weekdayOnOrAfter(z.addDays(z.parts(last, tz), 1));
+  const spread = [...`${lead.email}${step.id}`].reduce((x, c) => (x * 31 + c.charCodeAt(0)) % 997, 7) % 26;
+  return intoWindow(new Date(z.instant(tz, day.y, day.m, day.d, h, min).getTime() + spread * 6e4), tz);
 }
 
 /** Recompute next step / due / sheet labels; finish the track when nothing's left. */
@@ -610,7 +603,7 @@ function liveTimes(offer, now = new Date(), tz = 'America/New_York') {
   return slots.labels({ today: keep(offer.today, 60), day: offer.day, am: keep(offer.am, 0), pm: keep(offer.pm, 0) }, now, tz);
 }
 
-/** "earlier today" or "yesterday" (the 2 day pace sends Email 3 the next day, 12/15), "last week" if `t` is in the calendar week (Mon to Sun) before `ref`, else "on October 22". */
+/** "earlier today" or "yesterday" (12/15), "last week" if `t` is in the calendar week (Mon to Sun) before `ref`, else "on October 22". */
 function whenLabel(t, ref, tz = 'America/New_York') {
   if (!t) return null;
   const monday = d => { const p = z.parts(d, tz); return z.dayKey(z.addDays(p, -((p.dow + 6) % 7))); };
@@ -2160,5 +2153,5 @@ module.exports = {
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
-  roundSlot, missedCallToday, whenLabel, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
+  missedCallToday, whenLabel, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
 };

@@ -72,7 +72,7 @@ function parseCsv(text) {
 
 const STEP_LABEL = {
   email1: 'Email 1', text_intro: 'Text intro', text1: 'Text 1', text2: 'Text 2', email2: 'Email 2', text3: 'Text 3',
-  email3: 'Email 3', text4: 'Text 4', meet_confirm: 'Booked text', remind24_email: '24h email', remind24_text: '24h text',
+  email3: 'Email 3', text4: 'Text 4', goodbye: 'Goodbye email', meet_confirm: 'Booked text', remind24_email: '24h email', remind24_text: '24h text',
   remind1_email: '1h email', remind1_text: '1h text', noshow: 'No-show text',
 };
 const secs = (v) => (v && (v._seconds ?? v.seconds)) || (v ? new Date(v).getTime() / 1000 : 0);
