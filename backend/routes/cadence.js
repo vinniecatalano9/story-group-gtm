@@ -123,7 +123,7 @@ router.get('/call/:id', async (req, res) => {
   const calls = require('../services/callList');
   const d = await calls.pageData(req.params.id, req.query.i).catch(e => { console.error('[calls] page:', e.message); return null; });
   if (!d) return res.status(404).send(callPage('<h1>Link not valid</h1>'));
-  res.send(callPage(calls.pageHtml(d, req.params.id, { note: { ringing: 'Your RingCentral is ringing. Pick up and press 1.', talked: 'Got it. Their follow ups are paused.', noanswer: 'Got it. Their follow ups keep going.' }[req.query.m] || '' })));
+  res.send(callPage(calls.pageHtml(d, req.params.id, { note: { ringing: 'Your cell is ringing. Pick up and press 1.', talked: 'Got it. Their follow ups are paused.', noanswer: 'Got it. Their follow ups keep going.' }[req.query.m] || '' })));
 });
 
 router.post('/call/:id', express.urlencoded({ extended: false }), async (req, res) => {

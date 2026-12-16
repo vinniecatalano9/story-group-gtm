@@ -4,8 +4,9 @@
 // - A new lead lands: Reply Bot buzzes with a "Call" button (services/leadIntake.js).
 // - 9:30am and 3pm Central on weekdays: one message with who still needs a call.
 // - The button opens a page with the lead's details and a Call button. Tapping it
-//   uses RingCentral RingOut: Vincent's RingCentral app rings, he presses 1, and
-//   it dials the lead from that same number (12/15: no number to type in). Nothing dials on its own, and
+//   uses RingCentral RingOut: Vincent's cell rings, he presses 1, and it dials the
+//   lead from his RingCentral number. Ringing the RingCentral line itself failed
+//   ("IP Phone Offline", 12/15), so the cell is saved in cadence_meta/calls.ring_to. Nothing dials on its own, and
 //   opening the page never places a call (link previews open links).
 // - Calls nobody picked up are written on the lead and in GHL. Answered calls
 //   keep going through the recording and services/cadenceCalls.js.
@@ -94,7 +95,7 @@ const company = lead => (lead.form && lead.form.company) || lead.company || '';
 
 // ── Placing the call ─────────────────────────────────────────────────────────
 
-// His RingCentral number, unless he picked another phone on the page.
+// The phone that rings first. The lead always sees the RingCentral number.
 async function ringTo() { return ((await settings().get()).data() || {}).ring_to || (await rc.smsFromNumber()); }
 
 /** Ring Vincent's phone, then the lead. Throws with a plain reason when it can't. */
@@ -109,7 +110,7 @@ async function placeCall(lead, phone) {
   const last = toDate(lead.call_placed_at);
   if (last && Date.now() - last < 45 * 1000) throw new Error('Just placed this call. Give it a minute');
   await cadence.saveLead(lead.email, { call_placed_at: new Date() });
-  try { await rc.ringOut({ from: mine, to }); } catch (e) { await cadence.saveLead(lead.email, { call_placed_at: null }); throw e; }
+  try { await rc.ringOut({ from: mine, to }).then(r => rc.ringFailed(r && r.id)).then(why => { if (why) throw new Error(`your phone didn't ring (${why})`); }); } catch (e) { await cadence.saveLead(lead.email, { call_placed_at: null }); throw e; }
   if (mine !== (await ringTo())) await settings().set({ ring_to: mine }, { merge: true });
   return { ringing: mine };
 }
@@ -203,7 +204,7 @@ ${note ? `<div class="box ok">${h(note)}</div>` : ''}${error ? `<div class="box 
 </form>
 ${lead.running && lead.track === 'intro' ? `<form method="post"><input type="hidden" name="i" value="${n}"><button class="skip" name="action" value="talked">We talked, pause follow ups</button><button class="skip" name="action" value="noanswer">No answer, keep going</button></form>` : ''}
 ${hold().openTalk(lead) ? `<div class="box">Follow ups are paused. <a style="color:#8fb4ff" href="${h(cadence.DASHBOARD_URL())}">Set the outcome on the Ad Leads page</a>.</div>` : ''}
-<p class="muted">${open ? `Your RingCentral rings first (${pretty(ring_to)}). Pick up, press 1, and it dials them from that number.` : 'Calls run 8am to 8pm their time, and only to leads who are still open.'}</p>
+<p class="muted">${open ? `Your cell rings first, ${pretty(ring_to)}. Pick up, press 1, and it dials them. They see your RingCentral number.` : 'Calls run 8am to 8pm their time, and only to leads who are still open.'}</p>
 ${rows.length ? `<div class="box">${rows.map(([k, x]) => `<div class="row"><b>${h(k)}:</b> ${h(x)}</div>`).join('')}</div>` : ''}
 ${log ? `<div class="box">${log}</div>` : '<div class="box muted">Nothing sent to them yet.</div>'}
 ${lead.ghl_contact_id ? `<a class="btn skip" href="${h(require('./ghl').contactUrl(lead.ghl_contact_id))}">Open in Go High Level</a>` : ''}

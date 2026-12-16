@@ -231,6 +231,17 @@ async function ringOut({ from, to }) {
   });
 }
 
+/** Did the first leg of a RingOut fail right away? Returns RingCentral's word for it, or null when it's ringing or we can't tell. */
+async function ringFailed(id, tries = 3) {
+  for (let i = 0; id && i < tries; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const d = await api(`/restapi/v1.0/account/~/extension/~/ring-out/${encodeURIComponent(id)}`).catch(() => null);
+    const s = d && d.status && d.status.callerStatus;
+    if (/^(Invalid|Busy|NoAnswer|Rejected|GenericError|InternationalDisabled)$/i.test(s || '')) return s;
+  }
+  return null;
+}
+
 // A text RingCentral couldn't deliver (bad number, landline, carrier refusal).
 const FAILED_STATUSES = ['SendingFailed', 'DeliveryFailed'];
 const isNumberFailure = e => !!e && e.status !== 401 && e.status !== 403 && e.status !== 429
@@ -244,4 +255,4 @@ async function getMessage(id) {
 const STOP_WORDS = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|remove me|opt out|optout)\s*[.!]?\s*$/i;
 const isStop = text => STOP_WORDS.test(String(text || ''));
 
-module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, smsFromNumber, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };
+module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, smsFromNumber, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, ringFailed, getMessage, FAILED_STATUSES, isNumberFailure };
