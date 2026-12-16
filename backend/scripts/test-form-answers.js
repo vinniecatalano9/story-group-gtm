@@ -21,6 +21,8 @@ const page = l => K.pageHtml({ link: { emails: ['v@x.co'] }, n: 0, total: 1, lea
   ok(/Situation:<\/b> Too busy/.test(page(lead({ frustration: 'Too busy' }))), 'older leads still show what was on file');
   ok(!/undefined|null/.test(page(lead())), 'a lead with nothing filled out: no junk on the page');
   ok(/&lt;b&gt;/.test(page(lead({ form_answers: [{ label: 'Challenge', value: '<b>hi' .concat('>') }] })).replace('&lt;b&gt;hi&gt;', '&lt;b&gt;')) , 'their text is escaped');
+  const full = ghl.formAnswers; let looks = 0; ghl.formAnswers = async () => (++looks < 3 ? [{ label: 'Role', value: 'Founder / CEO' }] : full());
+  const late = await K.loadAnswers(lead(), { tries: 3, waitMs: 1 }); ok(looks === 3 && late.form_answers.length === 3, 'answer lands late: looked 3 times, got it'); ghl.formAnswers = full;
   ghl.getContact = async () => { throw new Error('down'); }; ok((await K.loadAnswers(lead())).email === 'v@x.co', 'Go High Level down: the message still goes out');
   console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

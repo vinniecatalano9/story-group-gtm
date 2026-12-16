@@ -30,15 +30,31 @@ const mixed = { first_name: 'Lee', email: 'l@x.com', source: src('Website Contac
 const intake = { first_name: 'Sam', email: 's@x.com', source: 'New Lead email' };
 const backlog = { first_name: 'Jo', email: 'j@x.com', opener: 'sg', source: src('Website - Contact Form') };
 const e1 = l => copy.render(email1, email1.template, l, t);
-ok(e1(web).includes('Thanks for reaching out through our website.') && !/Facebook|Instagram|Impossible/.test(e1(web)), 'website lead: website opener, no ad form');
-ok(e1(dm).includes('Thanks for reaching out to Story Group.') && !/Facebook|Instagram|Impossible/.test(e1(dm)), 'Social DM lead: Story Group opener');
-ok(e1(mixed).includes('Thanks for reaching out to Story Group.'), 'website + paid social: neutral opener');
-ok(/Become Impossible to Ignore" form on Facebook or Instagram/.test(e1(ad)), 'Paid Social lead keeps the ad-form opener');
-ok(/Facebook or Instagram/.test(e1(intake)), 'New Lead email (FB form) keeps the ad-form opener');
-ok(e1(backlog).includes('Thanks for reaching out to Story Group.'), 'backlog leads unchanged');
+// Email 1 since 12/16: short, opens with what they said.
+const AD_WORDS = /Facebook|Instagram|Impossible/;
+const ask1 = 'Do you have time for a quick call Tuesday at 11:00am or 3:30pm ET?';
+ok(e1(web) === `Hey Kamesha,\n\nSaw you reached out on our website and wanted to hear what you're working on.\n\n${ask1}\n\nVincent`, 'website lead, no answer: whole email');
+ok(e1(dm).includes("Saw your message come through and wanted to hear what you're working on."), 'Social DM lead');
+ok(e1(mixed).includes('Saw you reached out to Story Group and') && e1(backlog).includes('Saw you reached out to Story Group and'), 'website + paid social, and older leads: neutral opener');
+ok(e1(ad).includes('Saw your form come through and') && e1(intake).includes('Saw your form come through and'), 'Facebook form leads');
+ok([web, dm, mixed, ad, intake, backlog].every(l => !AD_WORDS.test(e1(l))), 'no ad name in any Email 1');
+const said = v => ({ ...ad, form_answers: [{ label: 'Role', value: 'Founder / CEO' }, { label: 'Challenge', value: v }] });
+ok(e1(said('Strong work, but not enough visibility')).includes("Saw your form come through. You mentioned the work is strong but not enough people see it. That's the most common thing we fix.\n\n"), 'challenge read off GHL: visibility');
+ok(e1(said('Getting attention but not authority')).includes("come through. You mentioned you're getting attention but not authority."), 'challenge read off GHL: authority');
+ok(e1(said('Not sure where the gap is')).includes("come through. You mentioned you're not sure where the gap is."), 'challenge read off GHL: gap');
+ok(e1(said('Something new')).includes('come through and wanted to hear'), 'an answer we have no line for: plain opener');
+ok(e1({ ...ad, frustration: 'Not sure where the gap is' }).includes('not sure where the gap is'), 'older field still works');
+const q = x => copy.render(email1, email1.template, ad, { ...t, ...x });
+ok(q({ today: '2:00pm', zone: 'CT', day: 'Thursday', am: '9:30am' }).includes('Do you have time for a quick call today at 2:00pm CT, or is Thursday at 9:30am better?'), 'today or one other time');
+ok(q({ day: 'December 28' }).includes('a quick call on December 28 at'), 'a date reads right');
+ok(q({ day: null, am: null, pm: null, today: '2:00pm' }).includes('today at 2:00pm ET?') && q({ day: null, am: null, pm: null }).includes('What does your week look like'), 'only today, or a full calendar');
+ok(copy.usesTimes(email1.template), 'Email 1 still plans and holds times');
+ok(!/[–—]|undefined|null|\{/.test([web, dm, mixed, ad, said('Not sure where the gap is')].map(e1).join()), 'no dashes or leftovers');
 const t1 = l => copy.render(text1, text1.template, l, t);
 ok(t1({ ...web, email1_text: e1(web) }).includes('your note through our website'), 'Text 1 matches the website Email 1');
-ok(t1({ ...web, email1_text: copy.render(email1, email1.template, ad, t) }).includes('form you filled out on Facebook'), 'Text 1 matches an Email 1 already sent with the old line');
+ok(t1({ ...ad, email1_text: e1(ad) }).includes('form you filled out on Facebook'), 'Text 1 after the new Email 1 names the form');
+ok(t1({ ...dm, email1_text: e1(dm) }).includes('your note to Story Group'), 'Text 1 after the new Email 1, DM lead');
+ok(t1({ ...web, email1_text: 'Thanks for filling out our "Become Impossible to Ignore" form on Facebook or Instagram.' }).includes('form you filled out on Facebook'), 'Text 1 matches an Email 1 already sent with the old line');
 const e3 = copy.render(email3, email3.template, { ...web, email1_sent_at: new Date() }, t, { when: 'last week' });
 ok(e3.includes('You reached out through our website') && !/Facebook/.test(e3), 'Email 3: website wording');
 
@@ -112,7 +128,7 @@ ok(autoBook.ownTimeBlocker(new Date('2026-12-12T17:00:00Z'), sun) === 'not a bus
   ok(let_.am === '10:30am' && let_.zone === 'ET', 'no zone given: Eastern, as before');
   ok(zoned.leadTz({ tz: 'Europe/Paris' }) === 'America/New_York' && zoned.leadTz({}) === 'America/New_York', 'unknown zone: Eastern');
   const e1ct = copy.render(email1, email1.template, ctLead, lct);
-  ok(/Does Tuesday at 9:30am or 12:00pm CT work\?/.test(e1ct) && !/\bET\b/.test(e1ct), 'Email 1 to a Central lead asks in CT');
+  ok(/quick call Tuesday at 9:30am or 12:00pm CT\?/.test(e1ct) && !/\bET\b/.test(e1ct), 'Email 1 to a Central lead asks in CT');
   const saved = copy.render(text1, 'Hey {first}, does {day} at {time} ET work?', ctLead, lct);
   ok(saved === 'Hey Keith, does Tuesday at 9:30am CT work?', `saved copy with a literal ET follows the lead's zone: ${saved}`);
   const rem = copy.TRACKS.meeting.find(x => x.id === 'remind1_email');

@@ -178,13 +178,22 @@ function filledOut(lead) {
     ['Company', v.company], ['Team', v.team], ['Situation', v.situation || (has('Challenge') ? '' : lead.frustration)], ['They wrote', String(v.message || '').slice(0, 500)],
   ].filter(([, x]) => x);
 }
-/** Read the answers off the GHL contact once and keep them on the lead. Never throws. */
-async function loadAnswers(lead) {
+/**
+ * Read the answers off the GHL contact once and keep them on the lead. Never throws.
+ * `tries`: a brand new Facebook form lead whose challenge isn't on the contact yet
+ * is read again, 10 seconds apart, because Email 1 opens with it (12/16).
+ */
+async function loadAnswers(lead, { tries: n = 1, waitMs = 10000 } = {}) {
   if (lead.form_answers || !lead.ghl_contact_id) return lead;
   try {
-    const contact = await ghl().getContact(lead.ghl_contact_id);
-    if (!contact) return lead;
-    const form_answers = await ghl().formAnswers(contact);
+    let form_answers = null;
+    for (let i = 0; i < n; i++) {
+      if (i) await new Promise(r => setTimeout(r, waitMs));
+      const contact = await ghl().getContact(lead.ghl_contact_id);
+      if (contact) form_answers = await ghl().formAnswers(contact);
+      if ((form_answers || []).some(a => a.label === 'Challenge')) break;
+    }
+    if (!form_answers) return lead;
     await cadence.saveLead(lead.email, { form_answers });
     return { ...lead, form_answers };
   } catch (e) { console.warn(`[calls] form answers for ${lead.email}:`, e.message); return lead; }

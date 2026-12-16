@@ -9,7 +9,7 @@
 // `approved: false` would stay blocked until he approves it on the dashboard;
 // his saved edits (Firestore cadence_copy/{step id}) override the copy here.
 //
-// Template variables: {first} {opener} {email_ref} {frustration_line} {work_phrase} {visibility_target} {today} {day} {am} {pm}
+// Template variables: {first} {saw_line} {times_quick} {opener} {email_ref} {frustration_line} {work_phrase} {visibility_target} {today} {day} {am} {pm}
 // {time} {meeting_day} {meeting_time} {times_question}. Steps whose copy uses
 // a time get fresh times planned and held when they're queued.
 
@@ -33,6 +33,17 @@ const OPENERS = [
 const SG_OPENER = { email: 'Thanks for reaching out to Story Group.', text: 'your note to Story Group' };
 // Website contact form leads (Vincent, 12/6): they never saw the ad form.
 const WEB_OPENER = { email: 'Thanks for reaching out through our website.', text: 'your note through our website' };
+
+// Email 1 since 12/16 (Vincent's OK, after Michelle asked for short, casual and
+// personal): what we saw, then what they said is wrong, or a plain line.
+const SAW = { ad: 'Saw your form come through', dm: 'Saw your message come through', web: 'Saw you reached out on our website', sg: 'Saw you reached out to Story Group' };
+const sawKey = lead => (openerKey(lead) === 'sg' && !lead.opener && /social dm/i.test(lead.source || '') ? 'dm' : openerKey(lead));
+/** Their answer to "what's your biggest challenge": the old form field, or the one read off the GHL contact. */
+const challengeOf = lead => lead.frustration || ((lead.form_answers || []).find(a => a.label === 'Challenge') || {}).value || '';
+function sawLine(lead) {
+  const line = frustrationLine(challengeOf(lead)) || situationLine(lead.form && lead.form.situation);
+  return line ? `${SAW[sawKey(lead)]}. ${line}` : `${SAW[sawKey(lead)]} and wanted to hear what you're working on.`;
+}
 
 /**
  * Which opener a lead gets (Vincent, 12/6). Backlog leads are 'sg'. Otherwise
@@ -63,6 +74,7 @@ function openerFor(lead) {
   if (sent) {
     const hit = [WEB_OPENER, SG_OPENER, ...OPENERS].find(o => sent.includes(o.email));
     if (hit) return hit;
+    if (Object.values(SAW).some(x => sent.includes(x))) return isSg(lead) ? OPENER_FOR[openerKey(lead)] || SG_OPENER : OPENERS[0];
   }
   if (isSg(lead)) return OPENER_FOR[openerKey(lead)] || SG_OPENER;
   if (!sent) return OPENERS[0];
@@ -82,7 +94,7 @@ const TRACKS = {
   intro: [
     {
       id: 'email1', fast: [1], channel: 'email', day: 1, label: 'Email 1', approved: true, subject: SUBJECT,
-      template: `Hey {first},\n\n{opener} {frustration_line} Would love to hop on a quick call to learn what {work_phrase} on and share where we see opportunities to get {visibility_target} more visibility.\n\n{times_question}\n\nBest,\nVincent`,
+      template: 'Hey {first},\n\n{saw_line}\n\n{times_quick}\n\nVincent',
     },
     // First touch for a lead with no working email (no valid email, or Email 1
     // bounced before Text 1). [CLAUDE'S DRAFT, adapted from Email 1: off until Vincent approves]
@@ -164,7 +176,7 @@ for (const t of DISABLED_TRACKS) for (const step of TRACKS[t]) step.disabled = t
 
 const ALL_STEPS = Object.values(TRACKS).flat();
 const stepById = id => ALL_STEPS.find(s => s.id === id);
-const usesTimes = tpl => /\{(today|day|am|pm|time|times_question|times_question_text|noshow_times)\}/.test(tpl);
+const usesTimes = tpl => /\{(today|day|am|pm|time|times_question|times_question_text|times_quick|noshow_times)\}/.test(tpl);
 
 // Email 1 lines from the form's "biggest frustration" answer. [CLAUDE'S IDEA, approved with Email 1]
 function frustrationLine(answer) {
@@ -197,6 +209,15 @@ function timesQuestion(t) {
   // The email body already says "hop on a quick call" (Vincent, 10/22).
   if (t.day) return `Does ${t.day} at ${amPm(t)} ${ET} work?`;
   if (t.today) return `Could I give you a call today at ${t.today} ${ET}?`;
+  return 'What does your week look like for a quick call?';
+}
+
+// Email 1's question since 12/16: today, or one other time (Vincent's OK).
+function timesQuick(t) {
+  const ET = t.zone || 'ET';
+  if (t.today && t.day) return `Do you have time for a quick call today at ${t.today} ${ET}, or is ${t.day} at ${t.am || t.pm} better?`;
+  if (t.day) return `Do you have time for a quick call ${/\d/.test(t.day) ? 'on ' : ''}${t.day} at ${amPm(t)} ${ET}?`;
+  if (t.today) return `Do you have time for a quick call today at ${t.today} ${ET}?`;
   return 'What does your week look like for a quick call?';
 }
 
@@ -250,6 +271,8 @@ function render(template, lead, times = {}, meeting = {}) {
     work_phrase: /marketing/i.test(lead.role || '') ? 'you and your team are working' : "you're working",
     visibility_target: /marketing/i.test(lead.role || '') ? 'the company' : 'you',
     today: t.today, day: t.day, am: t.am, pm: t.pm, time: t.time,
+    saw_line: sawLine(lead),
+    times_quick: timesQuick(t),
     times_question: timesQuestion(t),
     times_question_text: timesQuestionText(t),
     noshow_times: (t.today || t.day) ? noshowTimes(t) : null,

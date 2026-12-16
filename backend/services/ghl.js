@@ -240,7 +240,7 @@ async function contactField(contact, name) {
 }
 
 // What a lead filled out on the Facebook or website form, for Vincent to read
-// before he calls (12/16). Kept apart from lead.frustration, which changes the email copy.
+// before he calls, and for Email 1's opening line (12/16, cadenceCopy.challengeOf).
 const FORM_FIELDS = [['Role', ['FB Lead Role']], ['Challenge', ['FB Lead Frustration', 'Primary Challenge']], ['Found on their own', ['FB Lead Found On Own']], ['Wants help with', ['Service Interest']]];
 async function formAnswers(contact) {
   const out = [];

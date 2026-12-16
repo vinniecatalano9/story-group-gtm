@@ -382,7 +382,8 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
     await cadence.importLeads([{ sheet_row: row, email: p.email, first_name: cap(p.first_name), last_name: p.last_name, phone: p.phone || p.phone_raw, role: p.role, frustration: p.frustration, company: p.company, source, rep: process.env.AD_LEADS_REP || 'Vincent', notes: '', ...crmIds(owner) }]);
     const key = p.email || `phone:${p.phone}`;
     if (patch.form) await cadence.saveLead(key, patch);
-    await require('./callList').loadAnswers({ email: key, ghl_contact_id: owner && owner.contact_id }); // what they filled out
+    // What they filled out. Email 1 opens with their challenge, so a form lead gets three looks (12/16).
+    await require('./callList').loadAnswers({ email: key, ghl_contact_id: owner && owner.contact_id }, { tries: require('../lib/cadenceCopy').openerKey({ source }) === 'ad' ? 3 : 1 });
     const odd = await oddName(p);
     if (odd) await cadence.saveLead(key, { name_odd: true, name_odd_why: odd });
     await cadence.startLead(key);

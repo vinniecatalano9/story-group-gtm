@@ -623,8 +623,8 @@ const threadReply = lead => `Re: ${(lead.thread && lead.thread.subject) || copy.
 /** Which planned times a template actually offers (only those get held). */
 function offeredTimes(template, offer) {
   const out = [];
-  if (/\{(times_question|times_question_text|today|noshow_times)\}/.test(template) && offer.today) out.push(offer.today);
-  if (/\{(times_question|times_question_text|am|pm|noshow_times)\}/.test(template)) out.push(offer.am, offer.pm);
+  if (/\{(times_question|times_question_text|times_quick|today|noshow_times)\}/.test(template) && offer.today) out.push(offer.today);
+  if (/\{(times_question|times_question_text|times_quick|am|pm|noshow_times)\}/.test(template)) out.push(offer.am, offer.pm);
   else if (/\{(day|time)\}/.test(template)) out.push(offer.am || offer.pm);
   return out.filter(Boolean);
 }
