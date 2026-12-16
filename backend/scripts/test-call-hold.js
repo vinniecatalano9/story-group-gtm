@@ -74,6 +74,10 @@ ok(fix({ id: 'n', startTime: new Date().toISOString(), duration: 90, to: { phone
   await wants({ call_tries: [t('16T16:05', 35)], pace: undefined }, 'normal', 'older lead on the slow schedule');
   console.log((await cadence.buildMessage({ ...base, pace: 'fast', call_tries: [t('16T16:05', 35)] }, e2, { sendAt: at2, dryRun: true })).text.replace(/^/gm, '    | '));
 
+  const w = (a, b) => cadence.whenLabel(new Date(a), new Date(b), 'America/Chicago');
+  ok(w('2026-12-16T16:00Z', '2026-12-17T16:00Z') === 'yesterday' && w('2026-12-13T16:00Z', '2026-12-14T16:00Z') === 'yesterday', 'Email 3 the next day says yesterday');
+  ok(w('2026-12-10T16:00Z', '2026-12-16T16:00Z') === 'last week' && w('2026-12-14T16:00Z', '2026-12-16T16:00Z') === 'on December 14', 'older ones still say last week, or the date');
+
   // The 10 minute logger must not write "no answer" from a call still going on.
   const calls = require('../services/callList'); const RC = require('../services/ringcentral');
   settingsDoc = { checked_to: ago(15) }; cadence.listLeads = async () => [L()];

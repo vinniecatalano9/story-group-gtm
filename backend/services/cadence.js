@@ -610,11 +610,13 @@ function liveTimes(offer, now = new Date(), tz = 'America/New_York') {
   return slots.labels({ today: keep(offer.today, 60), day: offer.day, am: keep(offer.am, 0), pm: keep(offer.pm, 0) }, now, tz);
 }
 
-/** "last week" if `t` is in the calendar week (Mon to Sun) before `ref`, else "on October 22". */
+/** "earlier today" or "yesterday" (the 2 day pace sends Email 3 the next day, 12/15), "last week" if `t` is in the calendar week (Mon to Sun) before `ref`, else "on October 22". */
 function whenLabel(t, ref, tz = 'America/New_York') {
   if (!t) return null;
   const monday = d => { const p = z.parts(d, tz); return z.dayKey(z.addDays(p, -((p.dow + 6) % 7))); };
   const r = z.parts(ref, tz);
+  if (z.dayKey(z.parts(t, tz)) === z.dayKey(r)) return 'earlier today';
+  if (z.dayKey(z.parts(t, tz)) === z.dayKey(z.addDays(r, -1))) return 'yesterday';
   const lastMonday = z.dayKey(z.addDays(z.addDays(r, -((r.dow + 6) % 7)), -7));
   if (monday(t) === lastMonday) return 'last week';
   const p = z.parts(t, tz);
@@ -2158,5 +2160,5 @@ module.exports = {
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
-  roundSlot, missedCallToday, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
+  roundSlot, missedCallToday, whenLabel, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
 };
