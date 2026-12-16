@@ -36,11 +36,26 @@ async function getToken() {
   return _token.access_token;
 }
 
+/**
+ * fetch with the login attached. RingCentral drops the oldest login when another
+ * script signs in, and the server kept using the dead one for up to an hour
+ * (12/16: Karina's call wasn't logged). On a 401, sign in again and retry once;
+ * a 401 was never processed, so a retried send can't go out twice.
+ */
+async function authed(url, opts = {}) {
+  const go = async () => {
+    const token = await getToken();
+    return { token, res: await fetch(url, { ...opts, headers: { ...(opts.headers || {}), 'Authorization': `Bearer ${token}` } }) };
+  };
+  const first = await go();
+  if (first.res.status !== 401) return first.res;
+  if (_token && _token.access_token === first.token) _token = null;
+  return (await go()).res;
+}
+
 async function api(path, params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const res = await fetch(`${SERVER()}${path}${qs ? `?${qs}` : ''}`, {
-    headers: { 'Authorization': `Bearer ${await getToken()}` },
-  });
+  const res = await authed(`${SERVER()}${path}${qs ? `?${qs}` : ''}`);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`RingCentral ${path} ${res.status}: ${data.message || data.errorCode || res.statusText}`);
   return data;
@@ -103,9 +118,9 @@ const SMS_FROM = () => process.env.RINGCENTRAL_SMS_FROM; // optional; else the e
 let _smsFrom = null;
 
 async function post(path, body) {
-  const res = await fetch(`${SERVER()}${path}`, {
+  const res = await authed(`${SERVER()}${path}`, {
     method: 'POST',
-    headers: { 'Authorization': `Bearer ${await getToken()}`, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
