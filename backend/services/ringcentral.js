@@ -56,6 +56,33 @@ async function whoAmI() {
  * Calls on Vincent's extension that have a recording, since dateFrom (ISO).
  * Auto call recording must be on in the Admin Portal or nothing comes back.
  */
+// A call from the Call button (RingOut) is logged with no lead number and 0
+// seconds (seen 12/15): the first leg is Vincent's own phone, and the lead is on a
+// later one. callList.placeCall saves who each tap was for, so put the number and
+// the time spent with the lead back on the record before anything reads it.
+const MY_LEG = 'RingOutClientToSubscriber';
+function fixButtonCalls(records, placed = []) {
+  return (records || []).flatMap(r => {
+    const mine = (r.legs || []).find(l => l.legType === MY_LEG);
+    if (!mine) return [r];
+    if (!/connected|accepted/i.test(mine.result || '')) return []; // his phone never picked up, so the lead was never dialed
+    const start = +new Date(r.startTime);
+    const tap = placed.map(p => ({ to: p.to, gap: start - +(p.at && p.at.toDate ? p.at.toDate() : new Date(p.at)) }))
+      .filter(p => p.gap > -30e3 && p.gap < 3 * 6e4).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0];
+    const theirs = r.legs.filter(l => l !== mine && l.action !== 'Phone Call' && l.legType !== 'Accept');
+    const best = theirs.slice().sort((a, b) => (b.duration || 0) - (a.duration || 0))[0];
+    // No lead leg listed: use the longest time we have. Too long only means the follow ups wait.
+    const duration = best ? best.duration || 0 : Math.max(r.duration || 0, mine.duration || 0);
+    const phoneNumber = (tap && tap.to) || (best && best.to && best.to.phoneNumber) || (r.to && r.to.phoneNumber);
+    return [{ ...r, direction: 'Outbound', duration, result: best ? best.result : r.result, to: { ...(r.to || {}), phoneNumber }, button: true }];
+  });
+}
+async function withButtonCalls(records) {
+  if (!(records || []).some(r => (r.legs || []).some(l => l.legType === MY_LEG))) return records || [];
+  const snap = await require('./db').db.collection('cadence_meta').doc('calls').get();
+  return fixButtonCalls(records, (snap.data() || {}).placed || []);
+}
+
 async function getRecordedCalls(dateFrom) {
   const data = await api('/restapi/v1.0/account/~/extension/~/call-log', {
     withRecording: 'true',
@@ -64,7 +91,7 @@ async function getRecordedCalls(dateFrom) {
     dateFrom,
     perPage: '100',
   });
-  return (data.records || []).filter(r => r.recording?.contentUri);
+  return (await withButtonCalls(data.records)).filter(r => r.recording?.contentUri);
 }
 
 // ── SMS ──────────────────────────────────────────────────────────────────────
@@ -184,7 +211,7 @@ async function outboundCalls(dateFrom) {
   const out = [];
   for (let page = 1; page <= 5; page++) {
     const data = await api('/restapi/v1.0/account/~/extension/~/call-log', { type: 'Voice', direction: 'Outbound', view: 'Detailed', dateFrom, perPage: '100', page: String(page) });
-    for (const r of data.records || []) out.push({ id: String(r.id), to: r.to && r.to.phoneNumber, at: r.startTime, duration: r.duration || 0, result: r.result || '', recorded: !!r.recording });
+    for (const r of await withButtonCalls(data.records)) out.push({ id: String(r.id), to: r.to && r.to.phoneNumber, at: r.startTime, duration: r.duration || 0, result: r.result || '', recorded: !!r.recording });
     if (!data.navigation || !data.navigation.nextPage) break;
   }
   return out.sort((a, b) => new Date(a.at) - new Date(b.at));
@@ -195,7 +222,7 @@ async function voiceCalls(dateFrom) {
   const out = [];
   for (let page = 1; page <= 5; page++) {
     const data = await api('/restapi/v1.0/account/~/extension/~/call-log', { type: 'Voice', view: 'Detailed', dateFrom, perPage: '100', page: String(page) });
-    for (const r of data.records || []) {
+    for (const r of await withButtonCalls(data.records)) {
       const who = r.direction === 'Inbound' ? r.from : r.to;
       out.push({ id: String(r.id), direction: r.direction, other: toE164(who && who.phoneNumber), at: r.startTime, duration: r.duration || 0, recorded: !!r.recording });
     }
@@ -255,4 +282,4 @@ async function getMessage(id) {
 const STOP_WORDS = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|remove me|opt out|optout)\s*[.!]?\s*$/i;
 const isStop = text => STOP_WORDS.test(String(text || ''));
 
-module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, smsFromNumber, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, ringFailed, getMessage, FAILED_STATUSES, isNumberFailure };
+module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, fixButtonCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, smsFromNumber, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, ringFailed, getMessage, FAILED_STATUSES, isNumberFailure };

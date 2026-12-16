@@ -31,6 +31,20 @@ ok(!why(L(), { log: [{ other: P, at: ago(60 * 30), duration: 300 }] }), 'a call 
 ok(!why(L({ talk_cleared_to: ago(5) }), { log: [{ other: P, at: ago(20), duration: 90 }] }), 'voicemail, or he tapped No answer: goes again');
 ok(/talked/.test(why(L({ talk_marked_at: ago(1), talk_cleared_to: ago(5) }))), 'he tapped We talked: waits');
 
+// A call from the Call button, shaped like RingCentral's real 12/15 record: no number, 0 seconds.
+const tapAt = ago(20); const btn = (legs, x = {}) => ({ id: 'b', startTime: new Date(+tapAt + 13e3).toISOString(), direction: 'Outbound', duration: 0, result: 'Accepted', legs, ...x });
+const my = (d, result = 'Call connected') => ({ legType: 'RingOutClientToSubscriber', action: 'RingOut PC', result, duration: d, to: { phoneNumber: '+15125559999' } });
+const acc = { legType: 'Accept', action: 'Phone Call', result: 'Accepted', duration: 0 };
+const led = (d, result = 'Call connected') => ({ legType: 'PstnToSip', action: 'VoIP Call', result, duration: d });
+const fix = r => real.fixButtonCalls([r], [{ to: '+15125550000', at: ago(200) }, { to: P, at: tapAt }]);
+const seen = r => fix(r).map(x => ({ other: x.to.phoneNumber, at: x.startTime, duration: x.duration }));
+ok(seen(btn([my(200), acc, led(180)]))[0].other === P && seen(btn([my(200), acc, led(180)]))[0].duration === 180, 'Call button: finds the lead and the 3 minutes with them');
+ok(/talked/.test(why(L(), { log: seen(btn([my(200), acc, led(180)])) })), 'Call button, 3 minute talk: waits for the outcome');
+ok(!why(L(), { log: seen(btn([my(75), acc, led(0, 'No Answer')])) }), 'Call button, no answer: ringing his own cell does not count as a talk');
+ok(/talked/.test(why(L(), { log: seen(btn([my(300), acc])) })), "Call button, RingCentral lists no lead leg: waits, to be safe");
+ok(fix(btn([my(0, 'IP Phone Offline')])).length === 0, 'Call button, his phone never rang: not counted as a call');
+ok(fix({ id: 'n', startTime: new Date().toISOString(), duration: 90, to: { phoneNumber: P }, legs: [{ legType: 'SipToPstnUnmetered', duration: 90 }] })[0].duration === 90, 'a call dialed from the app is left as it is');
+
 (async () => {
   const cadence = require('../services/cadence');
   // Through the real send step, with the same stubs.

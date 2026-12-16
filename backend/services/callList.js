@@ -110,6 +110,9 @@ async function placeCall(lead, phone) {
   const last = toDate(lead.call_placed_at);
   if (last && Date.now() - last < 45 * 1000) throw new Error('Just placed this call. Give it a minute');
   await cadence.saveLead(lead.email, { call_placed_at: new Date() });
+  // RingCentral's log leaves the lead off a button call, so remember who it was (ringcentral.fixButtonCalls).
+  const placed = (((await settings().get()).data() || {}).placed || []).filter(p => Date.now() - toDate(p.at) < 8 * 864e5);
+  await settings().set({ placed: [...placed, { to, at: new Date() }] }, { merge: true });
   try { await rc.ringOut({ from: mine, to }).then(r => rc.ringFailed(r && r.id)).then(why => { if (why) throw new Error(`your phone didn't ring (${why})`); }); } catch (e) { await cadence.saveLead(lead.email, { call_placed_at: null }); throw e; }
   if (mine !== (await ringTo())) await settings().set({ ring_to: mine }, { merge: true });
   return { ringing: mine };
