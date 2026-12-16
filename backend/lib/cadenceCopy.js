@@ -173,10 +173,10 @@ const TRACKS = {
 
 // The day 3 goodbye on the new lead pace, after the last call. Built from what
 // Michelle said to send on the 12/16 call ("I tried to reach out ... whenever
-// you're ready ... best of luck"). [CLAUDE'S DRAFT: blocked until Vincent OKs
-// the words; then set approved to true]. First one is due Fri 12/18, 4:30pm.
+// you're ready ... best of luck"). Wording approved by Vincent 12/16.
+// First one is due Fri 12/18, 4:30pm.
 const GOODBYE = {
-  id: 'goodbye', fast: [3, 16, 30], channel: 'email', day: 14, label: 'Goodbye email', approved: false, fastOnly: true,
+  id: 'goodbye', fast: [3, 16, 30], channel: 'email', day: 14, label: 'Goodbye email', approved: true, fastOnly: true,
   template: "Hey {first},\n\nI tried you a few times and didn't hear back, so I'll leave it here. Whenever you're ready to get more visibility, just reply and we'll pick it back up.\n\nBest of luck until then,\nVincent",
 };
 TRACKS.intro.push(GOODBYE);
