@@ -961,7 +961,7 @@ cron.schedule('2-59/5 * * * *', async () => {
 }, { timezone: 'America/Chicago' });
 
 // Ad lead cadence dispatcher: every minute, approved cards only, so Email 1's
-// random 8 to 13 minute gaps land on time.
+// random 2 to 4 minute gaps land on time.
 cron.schedule('* * * * *', async () => {
   try {
     const { runDispatcher } = require('./cron/cadence');

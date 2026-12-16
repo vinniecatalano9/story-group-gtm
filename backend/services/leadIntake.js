@@ -350,7 +350,8 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
   }
   // GHL's own assessment nurture (3 emails + a text over 7 days) already works
   // assessment leads, so the cadence stays off them (Vincent, 11/18: no double sends).
-  if (d.action === 'add' && onGhl() && await isGhlAssessment(p, owner)) {
+  // The source names it too: at a minute old, the tag may not be on yet (12/15).
+  if (d.action === 'add' && onGhl() && (/assessment/i.test(source) || await isGhlAssessment(p, owner))) {
     d = { action: 'assessment', why: "assessment lead: GHL's 7-day assessment nurture handles it" };
     await ping(`📝 Assessment lead <b>${who}</b> (${esc(source)}). GHL's assessment nurture is emailing them, so no cadence and no cards. Call them if you want a personal touch.\n${[p.email, p.phone].filter(Boolean).map(esc).join(' · ')}`);
   }
@@ -423,6 +424,16 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
 const NUTSHELL_WAIT_MS = 20 * 6e4;
 const NOTE_GIVE_UP_MS = 6 * 36e5; // no contact and no form note after 6 hours: claim it and flag it
 const NUTSHELL_EVERY_MS = 3 * 6e4;
+// GHL (Vincent, 12/15: "can we hurry up that 22 minutes"): the 20 minute wait
+// was for Nutshell's form email. In GHL the contact already has the email, so a
+// lead goes out about a minute after it lands. Only a lead with no email yet
+// (a social DM still being answered) gets the full wait, unclaimed, so it isn't
+// closed as Unqualified before they've sent it.
+const GHL_WAIT_MS = 6e4;
+const GHL_NO_EMAIL_WAIT_MS = 20 * 6e4;
+const GHL_EVERY_MS = 50 * 1000; // every run of the 1-minute cron
+const tooSoon = (createdAt, keys, now = Date.now()) =>
+  now - new Date(createdAt) < ((keys && keys.email) ? GHL_WAIT_MS : GHL_NO_EMAIL_WAIT_MS);
 let _lastNutshell = 0;
 const nutshellMeta = () => db().collection('cadence_meta').doc('nutshell_intake');
 
@@ -435,7 +446,7 @@ const nutshellMeta = () => db().collection('cadence_meta').doc('nutshell_intake'
 const ghlMeta = () => db().collection('cadence_meta').doc('ghl_intake');
 async function ghlAssigned(out) {
   const ghl = require('./ghl');
-  if (Date.now() - _lastNutshell < NUTSHELL_EVERY_MS) return;
+  if (Date.now() - _lastNutshell < GHL_EVERY_MS) return;
   _lastNutshell = Date.now();
   const cadence = require('./cadence');
   const { toE164 } = require('./ringcentral');
@@ -446,7 +457,7 @@ async function ghlAssigned(out) {
     await ghlMeta().set({ since, started_at: new Date() });
   }
   const opps = (await ghl.oppsSince(since, { assignedTo: ghl.ME(), pipelineIds: await ghl.intakePipelineIds() }))
-    .filter(o => o.status === 'open' && Date.now() - new Date(o.createdAt) >= NUTSHELL_WAIT_MS);
+    .filter(o => o.status === 'open' && Date.now() - new Date(o.createdAt) >= GHL_WAIT_MS);
   if (!opps.length) return;
   const all = await cadence.listLeads();
   const linked = new Set(all.map(l => l.ghl_opp_id).filter(Boolean));
@@ -455,9 +466,10 @@ async function ghlAssigned(out) {
     if (linked.has(o.id)) continue;
     const ref = db().collection('lead_intake').doc(`ghl_${o.id}`);
     if ((await ref.get()).exists) continue;
-    try { await ref.create({ ghl_opp_id: o.id, status: 'claimed', at: new Date() }); } catch { continue; }
     const contactId = o.contactId || (o.contact && o.contact.id);
     const k = ghl.contactKeys(contactId ? await ghl.getContact(contactId).catch(() => o.contact) : o.contact);
+    if (tooSoon(o.createdAt, k)) continue; // looked at again next minute
+    try { await ref.create({ ghl_opp_id: o.id, status: 'claimed', at: new Date() }); } catch { continue; }
     const full = k.name || o.name || '';
     const p = {
       full_name: full, first_name: firstName(full), last_name: full.split(/\s+/).slice(1).join(' '),
@@ -565,4 +577,4 @@ async function dryRun({ last = 8, days = 14, details = true } = {}) {
   return { since: meta.exists ? toDate(meta.data().since) : 'not started (first run takes the last 30 minutes)', emails: out };
 }
 
-module.exports = { run, dryRun, parseLeadEmail, decide, rowCells, formFields, oddName };
+module.exports = { run, dryRun, parseLeadEmail, decide, rowCells, formFields, oddName, tooSoon };

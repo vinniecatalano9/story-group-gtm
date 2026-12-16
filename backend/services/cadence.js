@@ -36,8 +36,9 @@ const MODE = () => String(process.env.CADENCE_MODE || 'approval').toLowerCase();
 const PUBLIC_URL = () => (process.env.CADENCE_PUBLIC_URL || new URL(process.env.REPLY_PANEL_URL || 'https://gtm-api.srv1364275.hstgr.cloud/api/approve/panel').origin).replace(/\/$/, '');
 const DASHBOARD_URL = () => process.env.CADENCE_DASHBOARD_URL || 'https://story-group-gtm.web.app/ad-leads';
 const WINDOW = { startH: 9, startMin: 30, endH: 18 };
-// First emails go a random 8 to 13 minutes apart so they don't look batched (Vincent, 10/22).
-const EMAIL1_GAP_MIN = [8, 13];
+// First emails go a random 2 to 4 minutes apart so they don't look batched (Vincent, 10/22).
+// Was 8 to 13: six leads landing together put the last one 57 minutes out (12/13), and he wants speed (12/15).
+const EMAIL1_GAP_MIN = [2, 4];
 const randomGapMs = () => (EMAIL1_GAP_MIN[0] + Math.random() * (EMAIL1_GAP_MIN[1] - EMAIL1_GAP_MIN[0])) * 6e4;
 const RESTART_DAYS = 7;
 
@@ -1067,10 +1068,10 @@ async function dispatch(id) {
     const meta = (await metaDoc('state').get()).data() || {};
     const last = toDate(meta.last_email1_at);
     const next = toDate(meta.next_email1_after) || (last ? new Date(last.getTime() + EMAIL1_GAP_MIN[0] * 6e4) : null);
-    // Spacing only when another Email 1 went out in the last 8 minutes (Vincent, 10/22):
-    // a card approved later sends at once; one approved inside that 8 still waits its full random gap.
+    // Spacing only when another Email 1 went out in the last 2 minutes (Vincent, 10/22):
+    // a card approved later sends at once; one approved inside that still waits its full random gap.
     const soon = last && Math.min(now, toDate(a.approved_at) || now) - last < EMAIL1_GAP_MIN[0] * 6e4;
-    if (soon && next && now < next) return { status: `waiting: next first email goes after ${z.clock(next, 'America/Chicago')} CT (random 8 to 13 min gaps)` };
+    if (soon && next && now < next) return { status: `waiting: next first email goes after ${z.clock(next, 'America/Chicago')} CT (random 2 to 4 min gaps)` };
   }
   if (a.step === 'text1' && (lead.state === 'replied')) {
     await ref.update({ status: 'cancelled', cancel_reason: 'already replied' });
