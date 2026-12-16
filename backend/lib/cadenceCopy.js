@@ -95,7 +95,9 @@ const TRACKS = {
     { id: 'text2', round: 2, channel: 'sms', day: 2, label: 'Text 2', approved: true,
       template: 'Hey {first}, not sure if text or email is better for you. {day} at {time} ET is open for a quick call. Does that work?' },
     { id: 'email2', round: 2, channel: 'email', day: 4, label: 'Email 2', approved: true,
-      template: 'Hey {first},\n\nAny thoughts on my last note? Happy to find 15 to 30 minutes that works for you. What does your week look like?\n\nBest,\nVincent' },
+      template: 'Hey {first},\n\nAny thoughts on my last note? Happy to find 15 to 30 minutes that works for you. What does your week look like?\n\nBest,\nVincent',
+      // New leads he called that day and missed (Vincent's wording and OK, 12/15).
+      missedCallTemplate: 'Hey {first},\n\nI gave you a call earlier but missed you. Happy to find 15 to 30 minutes that works for you. What does your week look like?\n\nBest,\nVincent' },
     { id: 'text3', round: 3, channel: 'sms', day: 6, label: 'Text 3', approved: true,
       template: "Hey {first}, I'm sure this got buried. Does {day} at {time} ET work for a quick call?" },
     { id: 'email3', round: 3, channel: 'email', day: 9, label: 'Email 3', approved: true,

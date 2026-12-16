@@ -58,6 +58,22 @@ ok(fix({ id: 'n', startTime: new Date().toISOString(), duration: 90, to: { phone
   down = true; log = [];
   r = await run(); ok(/couldn't check/.test(r.status) && !sends.length, `RingCentral down: ${r.status}`);
   down = false; r = await run(); ok(r.status === 'sent' && sends.length === 1, `no call at all: ${r.status}`);
+  // Email 2 says "I gave you a call earlier" only when he did, and missed them.
+  const at2 = new Date('2026-12-16T20:55:00Z'); const t = (h, seconds, result = 'Call connected', x = {}) => ({ at: new Date(`2026-12-${h}:00Z`), seconds, result, talked: false, ...x });
+  const e2 = require('../lib/cadenceCopy').stepById('email2');
+  const says = async x => { const m = await cadence.buildMessage({ ...base, pace: 'fast', ...x }, e2, { sendAt: at2, dryRun: true }); return /gave you a call/.test(m.text) ? 'called' : /last note/.test(m.text) ? 'normal' : `?? ${JSON.stringify(m)}`; };
+  const wants = async (x, want, m) => { const got = await says(x); ok(got === want, `Email 2, ${m}: ${got}`); };
+  await wants({ call_tries: [t('16T16:05', 35)] }, 'called', 'called this morning, voicemail');
+  await wants({ call_tries: [t('16T16:05', 0, 'No Answer')] }, 'called', 'called this morning, no answer');
+  await wants({}, 'normal', 'never called');
+  await wants({ call_tries: [t('15T16:05', 35)] }, 'normal', 'only called yesterday');
+  await wants({ call_tries: [t('16T16:05', 0, 'IP Phone Offline')] }, 'normal', 'the call never rang');
+  await wants({ call_tries: [t('16T16:05', 300, 'Call connected', { talked: true })] }, 'normal', 'they talked');
+  await wants({ call_tries: [t('16T16:05', 35)], talk_marked_at: new Date('2026-12-16T16:07:00Z') }, 'normal', 'quick chat, he tapped We talked');
+  await wants({ call_tries: [t('16T16:05', 75, 'Call connected', { talked: true })], talk_cleared_to: new Date('2026-12-16T16:20:00Z') }, 'called', 'long voicemail, read as no answer');
+  await wants({ call_tries: [t('16T16:05', 35)], pace: undefined }, 'normal', 'older lead on the slow schedule');
+  console.log((await cadence.buildMessage({ ...base, pace: 'fast', call_tries: [t('16T16:05', 35)] }, e2, { sendAt: at2, dryRun: true })).text.replace(/^/gm, '    | '));
+
   // The 10 minute logger must not write "no answer" from a call still going on.
   const calls = require('../services/callList'); const RC = require('../services/ringcentral');
   settingsDoc = { checked_to: ago(15) }; cadence.listLeads = async () => [L()];

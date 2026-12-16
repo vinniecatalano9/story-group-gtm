@@ -635,6 +635,22 @@ function offeredTimes(template, offer) {
 }
 
 /**
+ * Did Vincent call this lead today (their day) without reaching them? Only then
+ * may an email say "I gave you a call earlier". A call that never rang doesn't
+ * count, and neither does a day they talked. A long voicemail counts once it's
+ * cleared (read as no answer, or he tapped No answer).
+ */
+function missedCallToday(lead, at = new Date()) {
+  const tz = z.leadTz(lead);
+  const today = z.dayKey(z.parts(at, tz));
+  const tries = (lead.call_tries || []).filter(t => toDate(t.at) <= at && z.dayKey(z.parts(toDate(t.at), tz)) === today);
+  if (toDate(lead.talk_marked_at) > toDate(lead.talk_cleared_to || 0)) return false;
+  const long = t => t.talked || (t.seconds || 0) >= 60;
+  if (tries.some(t => long(t) && !(toDate(lead.talk_cleared_to) > toDate(t.at)))) return false;
+  return tries.some(t => !/offline|fail|error|wrong|invalid|not allowed|reject/i.test(t.result || ''));
+}
+
+/**
  * Build what this step would send. Returns { subject, text, offer, times } or
  * { blocked }. A step whose copy offers times plans fresh ones and holds them
  * (unless dryRun); Text 1 reuses Email 1's.
@@ -643,6 +659,7 @@ async function buildMessage(lead, step, { sendAt = new Date(), dryRun = false } 
   if (step.id === 'email1' && lead.hold_reason) return { blocked: `On hold: ${lead.hold_reason}` };
   const c = await stepCopy(step);
   if (!c) return { blocked: `${step.label} is a draft waiting for your OK (Ad Leads page > Step copy)` };
+  if (step.missedCallTemplate && lead.pace === 'fast' && missedCallToday(lead, sendAt)) c.template = step.missedCallTemplate;
   let offer = null;
   let times = {};
   // Every time the lead reads is in their own zone, with the zone named (12/7).
@@ -2141,5 +2158,5 @@ module.exports = {
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
-  roundSlot, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
+  roundSlot, missedCallToday, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
 };
