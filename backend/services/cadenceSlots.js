@@ -96,7 +96,7 @@ async function activeHolds() {
   const { db } = require('./db');
   const snap = await db.collection('slot_holds').where('end', '>', new Date()).get();
   return snap.docs.map(d => d.data()).filter(freshHold).map(h => ({
-    start: toDate(h.start), end: toDate(h.end), key: h.reply_id || '', created_at: toDate(h.created_at || 0),
+    start: toDate(h.start), end: toDate(h.end), key: h.reply_id || '', created_at: toDate(h.created_at || 0), soft: !!h.soft,
   }));
 }
 
@@ -122,7 +122,10 @@ function candidates(day, fromHour, toHour, notBefore) {
  * @param soonest true when answering a reply: the first day with any open time, not only a day with both halves open
  * @returns { today, day, am, pm } (Dates or null), and calendar notes
  */
-async function planOffer({ sendAt = new Date(), key = '', soonest = false } = {}) {
+// overSoft (Vincent, 12/15): a new lead gets the soonest open times even when an
+// older lead's follow up offered the same one. Booking rechecks the calendar, so
+// two yeses can't double book: the second is told it's taken and gets new times.
+async function planOffer({ sendAt = new Date(), key = '', soonest = false, overSoft = false } = {}) {
   const sendEt = z.parts(sendAt, ET);
   const today = { y: sendEt.y, m: sendEt.m, d: sendEt.d, dow: sendEt.dow };
   const bizDays = [];
@@ -131,7 +134,7 @@ async function planOffer({ sendAt = new Date(), key = '', soonest = false } = {}
 
   const { busy, unreadable } = await calendarBusy(z.instant(ET, today.y, today.m, today.d), z.instant(ET, last.y, last.m, last.d, 23, 59));
   const holds = (await activeHolds().catch(e => { console.warn('[cadenceSlots] holds unreadable:', e.message); return []; }))
-    .filter(h => h.key !== key);
+    .filter(h => h.key !== key && !(overSoft && h.soft));
   const now = new Date();
   const open = t => t > now && !overlaps(t, busy).length;
   const unheld = t => open(t) && !overlaps(t, holds).length;
@@ -229,12 +232,12 @@ function labels(offer, ref = new Date(), tz = ET) {
 }
 
 /** Hold these offered times for this lead. Adds to its holds; each lapses once passed. */
-async function holdOffer(offer, { key, name = '', only = null } = {}) {
+async function holdOffer(offer, { key, name = '', only = null, soft = false } = {}) {
   const { db } = require('./db');
   const times = (only || [offer.today, offer.am, offer.pm]).filter(Boolean).map(toDate);
   await Promise.all(times.map(t => db.collection('slot_holds').add({
     reply_id: key, source: 'cadence', name, label: slotLabel(t),
-    start: t, end: new Date(t.getTime() + SLOT_MIN * 6e4), created_at: new Date(),
+    start: t, end: new Date(t.getTime() + SLOT_MIN * 6e4), created_at: new Date(), ...(soft ? { soft: true } : {}),
   })));
   return times.length;
 }

@@ -669,7 +669,7 @@ async function buildMessage(lead, step, { sendAt = new Date(), dryRun = false } 
   if (step.reuseOffer) {
     times = liveTimes(lead.offer, sendAt, ltz);
   } else if (copy.usesTimes(c.template)) {
-    offer = await slots.planOffer({ sendAt, key: holdKey(lead.email) });
+    offer = await slots.planOffer({ sendAt, key: holdKey(lead.email), overSoft: lead.pace === 'fast' });
     times = slots.labels(offer, sendAt, ltz);
   }
   const m = toDate(lead.meeting_at);
@@ -677,7 +677,7 @@ async function buildMessage(lead, step, { sendAt = new Date(), dryRun = false } 
   meeting.when = whenLabel(toDate(lead.email1_sent_at), sendAt, lead.tz);
   const text = copy.render(step, c.template, lead, times, meeting);
   if (text == null) return { blocked: `${step.label}: no open time to offer in the next 5 business days` };
-  if (offer && !dryRun) await slots.holdOffer(offer, { key: holdKey(lead.email), name: fullName(lead), only: offeredTimes(c.template, offer) });
+  if (offer && !dryRun) await slots.holdOffer(offer, { key: holdKey(lead.email), name: fullName(lead), only: offeredTimes(c.template, offer), soft: lead.track === 'intro' && lead.pace !== 'fast' });
   const subject = step.channel === 'email'
     ? (c.subject ? copy.render(step, c.subject, lead, times, meeting) || c.subject : (step.id === 'email1' ? copy.SUBJECT : threadReply(lead)))
     : null;
