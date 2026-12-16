@@ -1064,7 +1064,8 @@ cron.schedule('*/10 * * * *', async () => {
   try {
     const { reclassifyBacklog } = require('./cron/reclassify');
     const r = await reclassifyBacklog({ limit: 4, incremental: true });
-    if (r.processed) console.log('[cron] draft backlog:', JSON.stringify(r));
+    // Log every run, even an empty one: jobs-check reads this line to tell quiet from stopped.
+    console.log('[cron] draft backlog:', JSON.stringify(r));
   } catch (e) {
     console.error('[cron] draft backlog error:', e.message);
   }
