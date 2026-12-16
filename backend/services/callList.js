@@ -4,8 +4,8 @@
 // - A new lead lands: Reply Bot buzzes with a "Call" button (services/leadIntake.js).
 // - 9:30am and 3pm Central on weekdays: one message with who still needs a call.
 // - The button opens a page with the lead's details and a Call button. Tapping it
-//   uses RingCentral RingOut: Vincent's own phone rings, he presses 1, and it
-//   dials the lead from his business number. Nothing dials on its own, and
+//   uses RingCentral RingOut: Vincent's RingCentral app rings, he presses 1, and
+//   it dials the lead from that same number (12/15: no number to type in). Nothing dials on its own, and
 //   opening the page never places a call (link previews open links).
 // - Calls nobody picked up are written on the lead and in GHL. Answered calls
 //   keep going through the recording and services/cadenceCalls.js.
@@ -94,12 +94,13 @@ const company = lead => (lead.form && lead.form.company) || lead.company || '';
 
 // ── Placing the call ─────────────────────────────────────────────────────────
 
-async function ringTo() { return ((await settings().get()).data() || {}).ring_to || ''; }
+// His RingCentral number, unless he picked another phone on the page.
+async function ringTo() { return ((await settings().get()).data() || {}).ring_to || (await rc.smsFromNumber()); }
 
 /** Ring Vincent's phone, then the lead. Throws with a plain reason when it can't. */
 async function placeCall(lead, phone) {
   const mine = rc.toE164(phone) || (await ringTo());
-  if (!mine) throw new Error('Type the phone number to ring first');
+  if (!mine) throw new Error('No phone to ring');
   const to = rc.toE164(lead.phone);
   if (!to) throw new Error('No working phone number for this lead');
   if (!callable(lead)) throw new Error('This lead asked to stop or is closed');
@@ -198,13 +199,11 @@ ${total > 1 ? `<div class="muted">${n + 1} of ${total}</div>` : ''}
 ${note ? `<div class="box ok">${h(note)}</div>` : ''}${error ? `<div class="box bad">${h(error)}</div>` : ''}
 <form method="post">
 <input type="hidden" name="i" value="${n}">
-${ring_to ? `<details><summary class="muted">Rings your phone at ${h(pretty(ring_to))}. Change</summary><input name="ring_to" type="tel" value="${h(pretty(ring_to))}"></details>`
-    : '<p class="muted">Your cell number (asked once)</p><input name="ring_to" type="tel" placeholder="(555) 555-5555" required>'}
 <button class="send big"${open ? '' : ' disabled'}>Call ${h(lead.first_name || 'them')}</button>
 </form>
 ${lead.running && lead.track === 'intro' ? `<form method="post"><input type="hidden" name="i" value="${n}"><button class="skip" name="action" value="talked">We talked, pause follow ups</button><button class="skip" name="action" value="noanswer">No answer, keep going</button></form>` : ''}
 ${hold().openTalk(lead) ? `<div class="box">Follow ups are paused. <a style="color:#8fb4ff" href="${h(cadence.DASHBOARD_URL())}">Set the outcome on the Ad Leads page</a>.</div>` : ''}
-<p class="muted">${open ? 'Your phone rings first. Pick up, press 1, and it dials them from your business number.' : 'Calls run 8am to 8pm their time, and only to leads who are still open.'}</p>
+<p class="muted">${open ? `Your RingCentral rings first (${pretty(ring_to)}). Pick up, press 1, and it dials them from that number.` : 'Calls run 8am to 8pm their time, and only to leads who are still open.'}</p>
 ${rows.length ? `<div class="box">${rows.map(([k, x]) => `<div class="row"><b>${h(k)}:</b> ${h(x)}</div>`).join('')}</div>` : ''}
 ${log ? `<div class="box">${log}</div>` : '<div class="box muted">Nothing sent to them yet.</div>'}
 ${lead.ghl_contact_id ? `<a class="btn skip" href="${h(require('./ghl').contactUrl(lead.ghl_contact_id))}">Open in Go High Level</a>` : ''}

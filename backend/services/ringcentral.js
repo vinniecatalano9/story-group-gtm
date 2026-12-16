@@ -244,4 +244,4 @@ async function getMessage(id) {
 const STOP_WORDS = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|remove me|opt out|optout)\s*[.!]?\s*$/i;
 const isStop = text => STOP_WORDS.test(String(text || ''));
 
-module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };
+module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, smsFromNumber, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };
