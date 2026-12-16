@@ -54,42 +54,73 @@ async function batchLookupInstantlyLeads(emails) {
 }
 
 /**
- * Cross-reference a batch of prospect emails against Heyreach leads.
- * Heyreach indexes by LinkedIn profile; only leads with a known email
- * (typically scraped via Apollo) will match. Returns Map<lowercase-email,
- * {campaignName, accountName}>.
+ * Everyone who has replied to a HeyReach campaign and has an email on file.
+ * Map<lowercase-email, {campaignName, accountName, at}>.
+ * A full scan is 100+ calls (HeyReach caps a page at 100 leads), so it runs a few
+ * campaigns at a time and is kept for an hour. Replies only: being on a LinkedIn
+ * list is not proof the meeting came from LinkedIn.
+ */
+const HR_REPLIERS_TTL = 60 * 60 * 1000;
+let _hrRepliers = null;   // { at, map }
+let _hrLoading = null;
+function heyreachRepliers() {
+  if (_hrRepliers && Date.now() - _hrRepliers.at < HR_REPLIERS_TTL) return Promise.resolve(_hrRepliers.map);
+  if (!_hrLoading) _hrLoading = loadHeyreachRepliers().finally(() => { _hrLoading = null; });
+  return _hrLoading;
+}
+async function loadHeyreachRepliers() {
+  const HR = 'https://api.heyreach.io/api/public';
+  const opts = { headers: { 'X-API-KEY': process.env.HEYREACH_API_KEY, 'Content-Type': 'application/json' }, timeout: 15000 };
+  const post = async (path, body) => {
+    try { return (await axios.post(HR + path, body, opts)).data; }
+    catch (e) { await new Promise(r => setTimeout(r, 2000)); return (await axios.post(HR + path, body, opts)).data; }
+  };
+  const map = new Map();
+  const queue = [...((await post('/campaign/GetAll', { offset: 0, limit: 100 })).items || [])];
+  let failed = 0;
+  const worker = async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      try {
+        for (let offset = 0; offset < 20000; offset += 100) {
+          const items = (await post('/campaign/GetLeadsFromCampaign', { campaignId: c.id, offset, limit: 100 })).items || [];
+          for (const l of items) {
+            if (l.leadMessageStatus !== 'MessageReply') continue;
+            const p = l.linkedInUserProfile || {};
+            const at = l.lastActionTime || '';
+            for (const raw of [p.emailAddress, p.enrichedEmailAddress, p.customEmailAddress]) {
+              const email = (raw || '').trim().toLowerCase();
+              if (!email || (map.has(email) && map.get(email).at >= at)) continue;
+              map.set(email, { campaignName: c.name || ('Campaign ' + c.id), accountName: l.linkedInSenderFullName || '', at });
+            }
+          }
+          if (items.length < 100) break;
+        }
+      } catch (e) {
+        failed++;
+        console.warn('[calendar] HeyReach lead lookup failed for campaign', c.id, '-', e.message);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 5 }, worker));
+  if (!failed) _hrRepliers = { at: Date.now(), map };   // a partial scan is used once, never kept
+  return map;
+}
+
+/**
+ * Cross-reference a batch of prospect emails against people who replied on LinkedIn.
+ * Only leads with an email in HeyReach can match. Best-effort: a failure is logged
+ * and the meeting just has no LinkedIn source.
  */
 async function batchLookupHeyreachLeads(emails) {
   const out = new Map();
   const lookup = new Set((emails || []).map(e => (e || '').toLowerCase()).filter(Boolean));
   if (!lookup.size || !process.env.HEYREACH_API_KEY) return out;
-
-  const HR = 'https://api.heyreach.io/api/public';
-  const hdrs = { 'X-API-KEY': process.env.HEYREACH_API_KEY, 'Content-Type': 'application/json' };
-
   try {
-    const cR = await axios.post(`${HR}/campaign/GetAll`, { offset: 0, limit: 100 }, { headers: hdrs, timeout: 5000 });
-    const campaigns = cR.data?.items || [];
-    if (!campaigns.length) return out;
-
-    // Scan each campaign's leads (capped to 20 campaigns, 1000 leads each)
-    await Promise.all(campaigns.slice(0, 20).map(async (c) => {
-      try {
-        const lR = await axios.post(`${HR}/lead/GetLeadsFromCampaign`, {
-          campaignId: c.id, offset: 0, limit: 1000
-        }, { headers: hdrs, timeout: 8000 });
-        const leads = lR.data?.items || lR.data?.leads || [];
-        for (const lead of leads) {
-          const email = (lead.email || lead.emailAddress || '').toLowerCase();
-          if (!email || !lookup.has(email)) continue;
-          out.set(email, {
-            campaignName: c.name || ('Campaign ' + c.id),
-            accountName: lead.accountName || lead.senderName || ''
-          });
-        }
-      } catch (e) { /* per-campaign errors swallowed */ }
-    }));
-  } catch (e) { /* swallow */ }
+    const repliers = await heyreachRepliers();
+    for (const email of lookup) if (repliers.has(email)) out.set(email, repliers.get(email));
+  } catch (e) {
+    console.warn('[calendar] HeyReach lookup failed:', e.message);
+  }
   return out;
 }
 
