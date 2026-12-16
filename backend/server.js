@@ -994,6 +994,16 @@ for (const at of ['30 9 * * 1-5', '0 15 * * 1-5']) {
   }, { timezone: 'America/Chicago' });
 }
 
+// After hours leads: the call reminder, as soon as it's OK to call each one (12/15).
+cron.schedule('0,30 8-12 * * 1-5', async () => {
+  try {
+    const r = await require('./services/callList').remindTasks();
+    if ((r.due || []).length) console.log('[cron] after hours call reminder:', r.due.length);
+  } catch (e) {
+    console.error('[cron] after hours call reminder error:', e.message);
+  }
+}, { timezone: 'America/Chicago' });
+
 // Calls nobody answered go on the lead and in GHL, every 10 minutes.
 cron.schedule('8,18,28,38,48,58 * * * *', async () => {
   try {
@@ -1002,6 +1012,10 @@ cron.schedule('8,18,28,38,48,58 * * * *', async () => {
   } catch (e) {
     console.error('[cron] call log error:', e.message);
   }
+  // After the calls are logged: make and close the after hours call tasks.
+  await require('./services/callList').syncTasks()
+    .then(r => { if (r.made || r.reused || r.closed) console.log('[cron] call tasks:', JSON.stringify(r)); })
+    .catch(e => console.error('[cron] call task error:', e.message));
 }, { timezone: 'America/Chicago', recoverMissedExecutions: true });
 
 // Daily sales report to Reply Bot, weekdays 5:15pm CT (services/dailyReport.js).

@@ -3,6 +3,7 @@
 //
 // - A new lead lands: Reply Bot buzzes with a "Call" button (services/leadIntake.js).
 // - 9:30am and 3pm Central on weekdays: one message with who still needs a call.
+// - In after 5:30pm, before 8:30am or on a weekend: a GHL call task plus a morning reminder.
 // - The button opens a page with the lead's details and a Call button. Tapping it
 //   uses RingCentral RingOut: Vincent's cell rings, he presses 1, and it dials the
 //   lead from his RingCentral number. Ringing the RingCentral line itself failed
@@ -27,6 +28,7 @@ const CT = 'America/Chicago';
 const MAX_TRIES = 4; // one per round
 const LIST_MAX = 8;
 const hold = () => require('./callHold');
+const ghl = () => require('./ghl');
 const LINK_DAYS = 14;
 const TRY_GAP_HOURS = 3;
 const TALK_SECONDS = () => Number(process.env.RINGCENTRAL_MIN_SECONDS || 60); // shorter than this isn't a conversation (cron/ringcentral-poll.js)
@@ -72,8 +74,77 @@ async function loadLink(id) {
 
 const button = (text, url) => ({ reply_markup: { inline_keyboard: [[{ text, url }]] } });
 
-/** The new-lead message: buzzes with a Call button when it's a decent hour, else a silent FYI (the next list picks them up). */
+// ── Leads who come in after hours (Vincent, 12/15) ───────────────────────────
+// "After 5:30pm until 8:30am they have to be a task, and you have to remind me."
+// Over half of his ad leads land then. Each gets a call task in GHL for the next
+// workday, 8:30am CT or 8am their time if that's later, a buzz with a Call button
+// at that time, and the task closes itself once he has called.
+const DAY = { from: 8.5, to: 17.5 };
+const TASK_CLOSED = ['meeting', 'hit_once', 'talked_yes', 'opted_out', 'stopped', 'dead', 'not_interested', 'not_qualified', 'booked_other', 'done'];
+
+/** When to call a lead who came in at `at`, or null when he can call right away. */
+function callTaskDue(lead, at = new Date()) {
+  const p = z.parts(at, CT);
+  const h = p.h + p.min / 60;
+  const early = z.isWeekday(p) && h < DAY.from;
+  if (z.isWeekday(p) && !early && h < DAY.to && callHours(lead, at)) return null;
+  const due = d => new Date(Math.max(z.instant(CT, d.y, d.m, d.d, 8, 30), z.instant(lead.tz || 'America/New_York', d.y, d.m, d.d, 8)));
+  if (z.isWeekday(p) && h < DAY.to && due(p) > at) return due(p);
+  return due(z.weekdayOnOrAfter(z.addDays(p, 1)));
+}
+const dueLabel = (due, now = new Date()) => {
+  const a = z.parts(due, CT), same = z.dayKey(a) === z.dayKey(z.parts(now, CT));
+  return `${same ? 'today' : `${z.DOW[a.dow]} ${a.m}/${a.d}`} at ${z.clock(due, CT)} CT`;
+};
+
+const openTaskLeads = async () => (await db().collection('ad_leads').where('call_task_open', '==', true).get()).docs.map(d => ({ email: d.id, ...d.data() }));
+const calledSince = (lead, t) => tries(lead).some(c => toDate(c.at) > t && !/offline|fail|error|invalid|not allowed/i.test(c.result || ''));
+
+/** Every 10 minutes: make each after hours lead's GHL task, and close it once he called or they're settled. */
+async function syncTasks(now = new Date()) {
+  const out = { made: 0, reused: 0, closed: 0 };
+  for (const lead of await openTaskLeads()) {
+    const set = toDate(lead.call_task_set_at) || now;
+    try {
+      if (calledSince(lead, set) || TASK_CLOSED.includes(lead.state)) {
+        if (lead.call_task_id) await ghl().completeTask(lead.ghl_contact_id, lead.call_task_id);
+        await cadence.saveLead(lead.email, { call_task_open: false, call_task_closed_at: now });
+        out.closed++;
+      } else if (!lead.call_task_id && lead.ghl_contact_id && now - set > 3 * 6e4) {
+        // GHL's own workflow makes "Call new FB lead: ..." for some leads: use that one, never a second.
+        const theirs = (await ghl().openTasks(lead.ghl_contact_id)).find(t => /^call new/i.test(t.title) && (!t.assignedTo || t.assignedTo === ghl().ME()));
+        let id = theirs && theirs.id;
+        if (theirs) { await ghl().moveTask(lead.ghl_contact_id, theirs, toDate(lead.call_task_due)); out.reused++; } else {
+          id = await ghl().addTask(lead.ghl_contact_id, { title: `Call new lead: ${fullName(lead)}`, body: `Came in ${dueLabel(set, new Date(0))}. Phone: ${pretty(lead.phone)}`, dueDate: toDate(lead.call_task_due) });
+          out.made++;
+        }
+        await cadence.saveLead(lead.email, { call_task_id: id });
+      }
+    } catch (e) { console.warn(`[calls] task for ${lead.email}:`, e.message); }
+  }
+  return out;
+}
+
+/** Weekday mornings, every half hour: buzz once for the after hours leads it's now OK to call. */
+async function remindTasks({ now = new Date(), dryRun = false } = {}) {
+  if (!z.isWeekday(z.parts(now, CT))) return { skipped: 'not a working day' };
+  const leads = (await openTaskLeads()).filter(l => !l.call_task_reminded && toDate(l.call_task_due) <= now && needsCall(l, now))
+    .sort((a, b) => toDate(b.call_task_set_at) - toDate(a.call_task_set_at));
+  if (dryRun || !leads.length) return { due: leads.map(fullName) };
+  const url = await makeLink(leads.map(l => l.email));
+  const lines = leads.map((l, i) => `${i + 1}. <b>${esc(fullName(l))}</b>${company(l) ? `, ${esc(company(l))}` : ''} (came in ${dueLabel(toDate(l.call_task_set_at), now).replace(' CT', '')})`);
+  await cadence.needsYou(`call ${leads.length === 1 ? fullName(leads[0]) : `${leads.length} leads`} from after hours`, lines.join('\n'), button(leads.length === 1 ? `Call ${leads[0].first_name || 'them'}` : 'Start calling', url));
+  for (const l of leads) await cadence.saveLead(l.email, { call_task_reminded: now });
+  return { due: leads.map(fullName) };
+}
+
+/** The new-lead message: buzzes with a Call button when it's a decent hour, else a silent FYI. After hours it also sets the call task. */
 async function announce(lead, html) {
+  const due = callable(lead) && lead.running && !lead.test ? callTaskDue(lead) : null;
+  if (due) {
+    await cadence.saveLead(lead.email, { call_task_open: true, call_task_due: due, call_task_set_at: new Date(), call_task_id: null, call_task_reminded: null });
+    html += `\n\n📌 Call task set for <b>${dueLabel(due)}</b>. I'll remind you then.`;
+  }
   if (!callable(lead) || !callHours(lead)) return cadence.ping(html);
   let url;
   try { url = await makeLink([lead.email]); } catch (e) { console.warn('[calls] link failed:', e.message); return cadence.ping(html); }
@@ -218,4 +289,4 @@ ${lead.ghl_contact_id ? `<a class="btn skip" href="${h(require('./ghl').contactU
 ${n + 1 < link.emails.length ? `<a class="btn skip" href="?i=${n + 1}">Next lead</a>` : ''}`;
 }
 
-module.exports = { announce, sendList, pickList, needsCall, callHours, placeCall, mark, logTries, pageData, pageHtml, loadLink, makeLink };
+module.exports = { announce, callTaskDue, syncTasks, remindTasks, sendList, pickList, needsCall, callHours, placeCall, mark, logTries, pageData, pageHtml, loadLink, makeLink };

@@ -1,0 +1,44 @@
+// After hours leads get a call task and a morning reminder (Vincent, 12/15).
+// No Firestore, no network. Run: node scripts/test-after-hours.js
+const path = require('path');
+const stub = (rel, exports) => { const p = require.resolve(path.join(__dirname, '..', rel)); require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
+const leads = {}; const said = [], crm = []; let theirs = [];
+const snap = ls => ({ docs: ls.map(l => ({ id: l.email, data: () => l })) });
+stub('services/db.js', { db: { collection: n => ({ where: () => ({ get: async () => snap(Object.values(leads).filter(l => l.call_task_open)) }), doc: () => ({ set: async () => {}, get: async () => ({ exists: false, data: () => ({}) }) }) }) }, addLog: async () => {}, transcripts: {} });
+stub('services/ghl.js', { ME: () => 'me', on: () => true, openTasks: async () => theirs, moveTask: async (c, t, d) => crm.push(['moved', t.title, +d]), addTask: async (c, t) => { crm.push(['made', t.title, +t.dueDate, t.body]); return 'new1'; }, completeTask: async (c, id) => crm.push(['closed', id]) });
+const cadence = require('../services/cadence');
+cadence.saveLead = async (e, u) => Object.assign(leads[e], u);
+cadence.ping = async h => said.push(['silent', h]); cadence.needsYou = async (t, h, x) => said.push(['buzz', t, h, !!x]);
+const K = require('../services/callList');
+let fail = 0; const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fail++; };
+const ct = d => (d ? new Date(d).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'call now');
+const due = (iso, tz = 'America/Chicago') => ct(K.callTaskDue({ tz }, new Date(iso)));
+const is = (got, want, m) => ok(got === want, `${m}: ${got}`);
+is(due('2026-12-16T16:00Z'), 'call now', 'Wed 10am');
+is(due('2026-12-16T23:29Z'), 'call now', 'Wed 5:29pm');
+is(due('2026-12-16T23:31Z'), 'Thu 8:30 AM', 'Wed 5:31pm');
+is(due('2026-12-16T03:37Z'), 'Wed 8:30 AM', 'Tue 9:37pm');
+is(due('2026-12-16T08:00Z'), 'Wed 8:30 AM', 'Wed 2am');
+is(due('2026-12-16T14:29Z'), 'Wed 8:30 AM', 'Wed 8:29am');
+is(due('2026-12-16T03:37Z', 'America/Denver'), 'Wed 9:00 AM', 'Tue 9:37pm, Denver lead');
+is(due('2026-12-16T03:37Z', 'America/Los_Angeles'), 'Wed 10:00 AM', 'Tue 9:37pm, California lead');
+is(due('2026-12-16T15:00Z', 'America/Los_Angeles'), 'Wed 10:00 AM', 'Wed 9am, California lead (7am there)');
+is(due('2026-12-19T02:00Z'), 'Mon 8:30 AM', 'Fri 8pm');
+is(due('2026-12-19T17:00Z'), 'Mon 8:30 AM', 'Sat 11am');
+(async () => {
+  const RealDate = Date; const at = iso => { const t = +new RealDate(iso); global.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return t; } }; };
+  const add = (email, x) => { leads[email] = { email, first_name: email[0].toUpperCase() + email.slice(1, 3), last_name: 'Lee', phone: '+15124441234', tz: 'America/Chicago', running: true, track: 'intro', state: 'active', ghl_contact_id: 'c', ...x }; return leads[email]; };
+  at('2026-12-16T03:37Z'); const a = add('pat@x.co'); await K.announce(a, 'New lead'); const b = add('cal@x.co', { tz: 'America/Los_Angeles' }); await K.announce(b, 'New lead');
+  ok(said[0][0] === 'silent' && /Call task set for <b>Wednesday 12\/16 at 8:30am CT/.test(said[0][1]), `9:37pm: a quiet heads up. ${said[0][1].split('\n').pop()}`);
+  at('2026-12-16T03:45Z'); let r = await K.syncTasks(); ok(r.made === 2 && crm[0][1] === 'Call new lead: Pat Lee' && ct(crm[0][2]) === 'Wed 8:30 AM', `task made: ${crm[0][1]}, due ${ct(crm[0][2])}. ${crm[0][3]}`);
+  r = await K.syncTasks(); ok(r.made === 0, 'never a second task');
+  said.length = 0; at('2026-12-16T14:00Z'); await K.remindTasks(); ok(!said.length, '8:00am: too early, nothing');
+  at('2026-12-16T14:30Z'); await K.remindTasks(); ok(said.length === 1 && said[0][0] === 'buzz' && said[0][3] && /Pat/.test(said[0][2]) && !/Cal/.test(said[0][2]), `8:30am: buzz with a Call button. ${said[0] && said[0][1]}`);
+  at('2026-12-16T15:00Z'); await K.remindTasks(); ok(said.length === 1, '9:00am: no repeat');
+  at('2026-12-16T16:00Z'); await K.remindTasks(); ok(said.length === 2 && /Cal/.test(said[1][2]), '10:00am: the California lead');
+  a.call_tries = [{ at: new Date('2026-12-16T14:40Z'), seconds: 30, result: 'Call connected' }]; b.state = 'meeting'; crm.length = 0; r = await K.syncTasks(); ok(r.closed === 2 && crm.every(x => x[0] === 'closed'), 'task closes after the call, or once they book');
+  theirs = [{ id: 't9', title: 'Call new FB lead: Sam Lee', assignedTo: 'me' }]; at('2026-12-16T04:00Z'); const c = add('sam@x.co'); await K.announce(c, 'x'); at('2026-12-16T04:10Z'); crm.length = 0; r = await K.syncTasks(); ok(r.reused === 1 && r.made === 0 && crm[0][0] === 'moved' && c.call_task_id === 't9', "Go High Level already made one: use it, set to 8:30am");
+  said.length = 0; at('2026-12-16T16:00Z'); const d = add('day@x.co'); await K.announce(d, 'x'); ok(said[0][0] === 'buzz' && /call Day/.test(said[0][1]) && !d.call_task_open, 'daytime lead: buzz to call now, no task');
+  said.length = 0; at('2026-12-17T00:15Z'); const e = add('eve@x.co'); await K.announce(e, 'x'); ok(said[0][0] === 'buzz' && e.call_task_open && /Call task set/.test(said[0][2]), '6:15pm: buzz with a Call button, and a task for the morning');
+  console.log(fail ? `${fail} FAILED` : 'all passed'); process.exit(fail ? 1 : 0);
+})().catch(x => { console.error(x); process.exit(1); });

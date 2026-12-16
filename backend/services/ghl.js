@@ -468,6 +468,16 @@ async function addTask(contactId, { title, body = '', dueDate, assignedTo = ME()
   return (d.task && (d.task.id || d.task._id)) || d.id || null;
 }
 
+/** Open tasks on a contact: [{ id, title, dueDate, assignedTo }]. */
+async function openTasks(contactId) {
+  const d = await api('GET', `/contacts/${contactId}/tasks`);
+  return (d.tasks || []).filter(t => !t.completed).map(t => ({ id: t.id || t._id, title: t.title || '', body: t.body || '', dueDate: t.dueDate, assignedTo: t.assignedTo }));
+}
+async function moveTask(contactId, t, dueDate) {
+  await api('PUT', `/contacts/${contactId}/tasks/${t.id}`, { title: t.title, body: t.body || '', dueDate: new Date(dueDate).toISOString(), completed: false, assignedTo: t.assignedTo || ME() });
+}
+const completeTask = (contactId, id) => api('PUT', `/contacts/${contactId}/tasks/${id}/completed`, { completed: true });
+
 /** Opportunities made after `since`, newest first, with the owner on each. Imported ones are left out. */
 async function oppsSince(since, { assignedTo, pipelineIds, limit = 50 } = {}) {
   const list = await searchOpps({ order: 'added_desc', limit: Math.min(limit, 100), ...(assignedTo ? { assigned_to: assignedTo } : {}) });
@@ -503,5 +513,5 @@ module.exports = {
   pipeline, pipelines, stageFor, stageNames, checkConfig, intakePipelineIds,
   findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
   searchOpps, documents, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
-  pushScorecard, tasksDue, addTask, oppsSince, ownerOf, contactUrl, oppUrl,
+  pushScorecard, tasksDue, addTask, openTasks, moveTask, completeTask, oppsSince, ownerOf, contactUrl, oppUrl,
 };
