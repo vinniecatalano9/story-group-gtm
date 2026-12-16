@@ -126,8 +126,10 @@ function candidates(day, fromHour, toHour, notBefore) {
 // older lead's follow up offered the same one. Booking rechecks the calendar, so
 // two yeses can't double book: the second is told it's taken and gets new times.
 async function planOffer({ sendAt = new Date(), key = '', soonest = false, overSoft = false } = {}) {
-  const sendEt = z.parts(sendAt, ET);
-  const today = { y: sendEt.y, m: sendEt.m, d: sendEt.d, dow: sendEt.dow };
+  // The day is Vincent's (Central): 11pm to midnight CT is already tomorrow in ET,
+  // so a lead at 11:03pm Tuesday was never offered Wednesday (Karina Loyo, 12/15).
+  const sendCt = z.parts(sendAt, 'America/Chicago');
+  const today = { y: sendCt.y, m: sendCt.m, d: sendCt.d, dow: sendCt.dow };
   const bizDays = [];
   for (let x = z.addDays(today, 1); bizDays.length < LOOKAHEAD_DAYS; x = z.addDays(x, 1)) if (z.isWeekday(x)) bizDays.push(x);
   const last = bizDays[bizDays.length - 1];
