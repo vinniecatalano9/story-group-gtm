@@ -67,8 +67,13 @@ ok(calls.needsCall(good, at(16, 10)), 'a running lead with a phone is due a call
 ok(!calls.needsCall({ ...good, tz: 'America/Los_Angeles' }, at(16, 9, 30)), '9:30am Central is 7:30am in LA: not yet');
 ok(!calls.needsCall({ ...good, call_tries: [{ at: at(16, 9) }] }, at(16, 10)), 'called an hour ago: not again');
 ok(!calls.needsCall({ ...good, call_tries: [1, 2, 3, 4].map(d => ({ at: at(d, 9) })) }, at(16, 10)), 'older leads: 4 tries is the cap');
-const tried = n => ({ ...good, pace: 'fast', call_tries: [...Array(n)].map((_, i) => ({ at: at(10 + i, 9) })) });
-ok(calls.needsCall(tried(5), at(16, 10)) && !calls.needsCall(tried(6), at(16, 10)), '3 day pace: 6 tries is the cap');
+const started = { ...good, pace: 'fast', email1_sent_at: at(15, 9) }; // days are 12/15, 12/16, 12/17
+const list = (tries, now) => calls.needsCall({ ...started, call_tries: tries.map(x => ({ at: x })) }, now);
+const made = []; for (const d of [15, 16, 17]) for (const [h, m] of [[9, 30], [15, 0]]) if (list(made, at(d, h, m))) made.push(at(d, h, m));
+ok(made.map(show).join(' | ') === 'Tue 12/15 9:30am | Tue 12/15 3:00pm | Wed 12/16 9:30am | Wed 12/16 3:00pm | Thu 12/17 9:30am', `calls: 2, 2, then 1 on the last day (${made.map(show).join(' | ')})`);
+ok(list([at(15, 10), at(15, 15), at(16, 10), at(16, 15)], at(17, 15)), 'last day, morning call missed: still on the 3pm list');
+const night = { ...good, pace: 'fast', email1_sent_at: at(15, 23), call_tries: [{ at: at(16, 9) }] };
+ok(calls.needsCall(night, at(16, 15)) && cadence.fastDayNumber(night, at(18, 10)) === 3, 'came in overnight: day 1 is the next working day');
 ok(!calls.needsCall({ ...good, running: false, state: 'replied' }, at(16, 10)) && !calls.needsCall({ ...good, state: 'opted_out' }, at(16, 10)), 'replied or opted out: no call');
 const p = calls.pickList([...Array(12)].map((_, i) => ({ ...good, email: `a${i}`, track_started_at: at(1 + i, 9) })).concat({ ...good, email: 'new', pace: 'fast', track_started_at: at(2, 9) }), at(16, 10));
 ok(p.due === 13 && p.leads.length === 8 && p.leads[0].email === 'new' && p.leads[1].email === 'a11', 'list: 8 at most, 3 day pace first, then newest');

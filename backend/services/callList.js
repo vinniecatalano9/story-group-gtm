@@ -25,7 +25,14 @@ const settings = () => db().collection('cadence_meta').doc('calls');
 const { toDate, esc, fullName } = cadence;
 const CT = 'America/Chicago';
 
-const maxTries = lead => (lead.pace === 'fast' ? 6 : 4); // twice a day for 3 days (Michelle, 12/16); older leads 4
+// New leads: 2 calls on day 1, 2 on day 2, 1 on the last day (Vincent, 12/16; Michelle said twice a day). Older leads: 4 in all.
+const maxTries = lead => (lead.pace === 'fast' ? 5 : 4);
+const doneForToday = (lead, now) => {
+  if (lead.pace !== 'fast') return false;
+  const day = t => z.dayKey(z.parts(t, lead.tz || 'America/New_York'));
+  const today = (lead.call_tries || []).filter(t => day(toDate(t.at)) === day(now)).length;
+  return today >= (cadence.fastDayNumber(lead, now) >= 3 ? 1 : 2);
+};
 const LIST_MAX = 8;
 const hold = () => require('./callHold');
 const ghl = () => require('./ghl');
@@ -48,7 +55,7 @@ function needsCall(lead, now = new Date()) {
   if (!callable(lead) || !lead.running || lead.track !== 'intro' || !callHours(lead, now)) return false;
   if (hold().openTalk(lead)) return false; // talked, the outcome is on its way
   const t = tries(lead);
-  return t.length < maxTries(lead) && !(t[0] && now - toDate(t[0].at) < TRY_GAP_HOURS * 36e5);
+  return t.length < maxTries(lead) && !doneForToday(lead, now) && !(t[0] && now - toDate(t[0].at) < TRY_GAP_HOURS * 36e5);
 }
 
 /** Who to call now: the newest lead first, the ones on the 3 day pace ahead of older ones. */

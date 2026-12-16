@@ -485,6 +485,12 @@ function fastDay(lead, n) {
   return day;
 }
 
+/** Which working day of the fast pace `now` is: 1, 2, 3, or 4 once it's past day 3. */
+function fastDayNumber(lead, now = new Date()) {
+  const today = z.dayKey(z.parts(now, lead.tz || 'America/New_York'));
+  return [1, 2, 3].find(n => today <= z.dayKey(fastDay(lead, n))) || 4;
+}
+
 function fastDue(step, steps, lead) {
   const tz = lead.tz || 'America/New_York';
   const [n, h, min] = step.fast;
@@ -2153,5 +2159,5 @@ module.exports = {
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
-  missedCallToday, whenLabel, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
+  fastDayNumber, missedCallToday, whenLabel, buildMessage, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
 };
