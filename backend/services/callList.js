@@ -32,6 +32,7 @@ const TALK_SECONDS = () => Number(process.env.RINGCENTRAL_MIN_SECONDS || 60); //
 
 /** 8am to 8pm where the lead is, and where Vincent is. */
 function callHours(lead, now = new Date()) {
+  if (lead.test) return true; // Vincent's own test card
   const ok = tz => { const p = z.parts(now, tz); return p.h >= 8 && p.h < 20; };
   return ok(lead.tz || 'America/New_York') && ok(CT);
 }
