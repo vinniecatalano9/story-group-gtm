@@ -37,7 +37,15 @@ const WEB_OPENER = { email: 'Thanks for reaching out through our website.', text
 // Email 1 since 12/16 (Vincent's OK, after Michelle asked for short, casual and
 // personal): what we saw, then what they said is wrong, or a plain line.
 const SAW = { ad: 'Saw your form come through', dm: 'Saw your message come through', web: 'Saw you reached out on our website', sg: 'Saw you reached out to Story Group' };
-const sawKey = lead => (openerKey(lead) === 'sg' && !lead.opener && /social dm/i.test(lead.source || '') ? 'dm' : openerKey(lead));
+// GHL labels Facebook form leads "Social DM" (all 15 since 12/9 had the LMD-V2 form
+// on their contact, checked 12/16), so a challenge answer means they filled out the form.
+const filledForm = lead => (lead.form_answers || []).some(a => a.label === 'Challenge' || a.label === 'Found on their own');
+function sawKey(lead) {
+  const k = openerKey(lead);
+  if (k !== 'sg' || lead.opener) return k;
+  if (filledForm(lead)) return 'ad';
+  return /social dm/i.test(lead.source || '') ? 'dm' : 'sg';
+}
 /** Their answer to "what's your biggest challenge": the old form field, or the one read off the GHL contact. */
 const challengeOf = lead => lead.frustration || ((lead.form_answers || []).find(a => a.label === 'Challenge') || {}).value || '';
 function sawLine(lead) {
@@ -74,7 +82,9 @@ function openerFor(lead) {
   if (sent) {
     const hit = [WEB_OPENER, SG_OPENER, ...OPENERS].find(o => sent.includes(o.email));
     if (hit) return hit;
-    if (Object.values(SAW).some(x => sent.includes(x))) return isSg(lead) ? OPENER_FOR[openerKey(lead)] || SG_OPENER : OPENERS[0];
+    if (sent.includes(SAW.ad)) return OPENERS[0];
+    if (sent.includes(SAW.web)) return WEB_OPENER;
+    if (sent.includes(SAW.dm) || sent.includes(SAW.sg)) return SG_OPENER;
   }
   if (isSg(lead)) return OPENER_FOR[openerKey(lead)] || SG_OPENER;
   if (!sent) return OPENERS[0];

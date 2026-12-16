@@ -42,6 +42,9 @@ const said = v => ({ ...ad, form_answers: [{ label: 'Role', value: 'Founder / CE
 ok(e1(said('Strong work, but not enough visibility')).includes("Saw your form come through. You mentioned the work is strong but not enough people see it. That's the most common thing we fix.\n\n"), 'challenge read off GHL: visibility');
 ok(e1(said('Getting attention but not authority')).includes("come through. You mentioned you're getting attention but not authority."), 'challenge read off GHL: authority');
 ok(e1(said('Not sure where the gap is')).includes("come through. You mentioned you're not sure where the gap is."), 'challenge read off GHL: gap');
+const dmForm = { ...dm, form_answers: [{ label: 'Challenge', value: 'Not sure where the gap is' }] };
+ok(e1(dmForm).includes("Saw your form come through. You mentioned you're not sure"), 'labeled Social DM but filled out the Facebook form: says form');
+ok(copy.render(text1, text1.template, { ...dmForm, email1_text: e1(dmForm) }, t).includes('form you filled out on Facebook or Instagram'), 'and Text 1 says form too');
 ok(e1(said('Something new')).includes('come through and wanted to hear'), 'an answer we have no line for: plain opener');
 ok(e1({ ...ad, frustration: 'Not sure where the gap is' }).includes('not sure where the gap is'), 'older field still works');
 const q = x => copy.render(email1, email1.template, ad, { ...t, ...x });
