@@ -190,6 +190,26 @@ async function outboundCalls(dateFrom) {
   return out.sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
+/** Calls both ways since dateFrom (ISO): [{ id, direction, other, at, duration, recorded }]. `other` is the outside number, E.164. */
+async function voiceCalls(dateFrom) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const data = await api('/restapi/v1.0/account/~/extension/~/call-log', { type: 'Voice', view: 'Detailed', dateFrom, perPage: '100', page: String(page) });
+    for (const r of data.records || []) {
+      const who = r.direction === 'Inbound' ? r.from : r.to;
+      out.push({ id: String(r.id), direction: r.direction, other: toE164(who && who.phoneNumber), at: r.startTime, duration: r.duration || 0, recorded: !!r.recording });
+    }
+    if (!data.navigation || !data.navigation.nextPage) break;
+  }
+  return out;
+}
+
+/** Calls going on right now: [{ other }]. */
+async function liveCalls() {
+  const data = await api('/restapi/v1.0/account/~/extension/~/active-calls', { perPage: '20' });
+  return (data.records || []).map(r => ({ other: toE164(((r.direction === 'Inbound' ? r.from : r.to) || {}).phoneNumber) }));
+}
+
 /** Texts sent from this line since dateFrom (ISO), automatic and typed alike: [{ id, to, at }]. */
 async function outboundSms(dateFrom) {
   const out = [];
@@ -224,4 +244,4 @@ async function getMessage(id) {
 const STOP_WORDS = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|remove me|opt out|optout)\s*[.!]?\s*$/i;
 const isStop = text => STOP_WORDS.test(String(text || ''));
 
-module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, outboundCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };
+module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, outboundCalls, voiceCalls, liveCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };

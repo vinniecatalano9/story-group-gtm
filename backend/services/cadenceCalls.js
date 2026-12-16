@@ -128,13 +128,14 @@ async function checkCalls() {
       if (r.outcome === 'no_answer') {
         const at = new Date(t.date);
         const label = `${md(at, lead.tz)} Called, left a voicemail`;
-        await ref.update({ last_touch_at: at, last_touch_label: label, sheet_dirty: true, timeline: FieldValue.arrayUnion({ at, kind: 'note', call_try: true, text: label }) });
+        // talk_cleared_to: callHold.js stops holding their follow ups for this call.
+        await ref.update({ talk_cleared_to: new Date(at.getTime() + 15 * 6e4), last_touch_at: at, last_touch_label: label, sheet_dirty: true, timeline: FieldValue.arrayUnion({ at, kind: 'note', call_try: true, text: label }) });
         await cadence.logToNutshell(lead, label, { contacted: !lead.closed_no_response });
         continue;
       }
       if (!LABEL[r.outcome] || (r.outcome === 'meeting' && isNaN(new Date(r.meeting_at)))) {
-        await ref.update({ timeline: FieldValue.arrayUnion({ at: new Date(), kind: 'note', text: `Call read, outcome unclear: ${r.reason || ''}` }) });
-        await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
+        await ref.update({ timeline: FieldValue.arrayUnion({ at: new Date(), kind: 'note', text: `Call read, outcome unclear: ${r.reason || ''}` }), talk_asked_at: new Date() });
+        await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Their follow ups are paused until you set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
         out.asked++;
         continue;
       }

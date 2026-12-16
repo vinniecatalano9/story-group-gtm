@@ -1091,6 +1091,12 @@ async function dispatch(id) {
   const setAt = lead.send_at && toDate(lead.send_at[a.step]);
   if (!setAt && a.step !== 'email1' && !step.beforeMeetingMinutes && !step.afterMeetingMinutes && !inWindow(now, lead.tz)) return { status: `waiting: outside ${lead.first_name}'s send window, goes out ${shortDate(intoWindow(now, lead.tz), lead.tz)} after 9:30am their time` };
 
+  // On the phone with them, or talked and the outcome isn't in yet (12/15). Email 1 is exempt: it goes before any call.
+  if (lead.track === 'intro' && a.step !== 'email1') {
+    const hold = await require('./callHold').check(lead, { waitingSince: a.created_at });
+    if (hold) return { status: `waiting: ${hold.why}` };
+  }
+
   // Times that went stale while the card waited: re-plan on a fresh card. Only
   // the times the message actually offers count (10/30: Email 3 cards went stale
   // on a planned "today" slot their text never mentioned). Cards from before
@@ -2028,7 +2034,7 @@ function noResponseDue(lead, now = new Date()) {
   return now >= z.instant(tz, day.y, day.m, day.d, p.h, p.min);
 }
 async function closeNoResponse(lead) {
-  if (!noResponseDue(lead)) return false;
+  if (!noResponseDue(lead) || require('./callHold').openTalk(lead)) return false; // talked: not a No Reply
   const touches = Object.values(lead.steps_done || {}).filter(s => s && s.status === 'sent').length;
   await saveLead(lead.email, { closed_no_response: new Date(), sheet_dirty: true });
   await addTimeline(lead.email, timelineEntry('outcome', { text: `No reply after ${touches} messages` }));

@@ -25,6 +25,7 @@ const CT = 'America/Chicago';
 
 const MAX_TRIES = 4; // one per round
 const LIST_MAX = 8;
+const hold = () => require('./callHold');
 const LINK_DAYS = 14;
 const TRY_GAP_HOURS = 3;
 const TALK_SECONDS = () => Number(process.env.RINGCENTRAL_MIN_SECONDS || 60); // shorter than this isn't a conversation (cron/ringcentral-poll.js)
@@ -41,6 +42,7 @@ const callable = lead => !!rc.toE164(lead.phone) && !['opted_out', 'stopped', 'd
 /** Still being worked, nobody has talked to them, and a call is due. */
 function needsCall(lead, now = new Date()) {
   if (!callable(lead) || !lead.running || lead.track !== 'intro' || !callHours(lead, now)) return false;
+  if (hold().openTalk(lead)) return false; // talked, the outcome is on its way
   const t = tries(lead);
   return t.length < MAX_TRIES && !(t[0] && now - toDate(t[0].at) < TRY_GAP_HOURS * 36e5);
 }
@@ -108,6 +110,14 @@ async function placeCall(lead, phone) {
   try { await rc.ringOut({ from: mine, to }); } catch (e) { await cadence.saveLead(lead.email, { call_placed_at: null }); throw e; }
   if (mine !== (await ringTo())) await settings().set({ ring_to: mine }, { merge: true });
   return { ringing: mine };
+}
+
+/** "We talked" pauses their follow ups until there's an outcome; "No answer" lets them keep going. */
+async function mark(lead, what) {
+  const at = new Date();
+  if (what === 'talked') await cadence.saveLead(lead.email, { talk_marked_at: at, talk_asked_at: null });
+  else await cadence.saveLead(lead.email, { talk_cleared_to: at, call_placed_at: null, call_live_at: null });
+  await cadence.addTimeline(lead.email, cadence.timelineEntry('note', { text: what === 'talked' ? 'Vincent: we talked, follow ups paused' : 'Vincent: no answer, follow ups keep going' }));
 }
 
 // ── Writing down the calls nobody answered ───────────────────────────────────
@@ -191,6 +201,8 @@ ${ring_to ? `<details><summary class="muted">Rings your phone at ${h(pretty(ring
     : '<p class="muted">Your cell number (asked once)</p><input name="ring_to" type="tel" placeholder="(555) 555-5555" required>'}
 <button class="send big"${open ? '' : ' disabled'}>Call ${h(lead.first_name || 'them')}</button>
 </form>
+${lead.running && lead.track === 'intro' ? `<form method="post"><input type="hidden" name="i" value="${n}"><button class="skip" name="action" value="talked">We talked, pause follow ups</button><button class="skip" name="action" value="noanswer">No answer, keep going</button></form>` : ''}
+${hold().openTalk(lead) ? `<div class="box">Follow ups are paused. <a style="color:#8fb4ff" href="${h(cadence.DASHBOARD_URL())}">Set the outcome on the Ad Leads page</a>.</div>` : ''}
 <p class="muted">${open ? 'Your phone rings first. Pick up, press 1, and it dials them from your business number.' : 'Calls run 8am to 8pm their time, and only to leads who are still open.'}</p>
 ${rows.length ? `<div class="box">${rows.map(([k, x]) => `<div class="row"><b>${h(k)}:</b> ${h(x)}</div>`).join('')}</div>` : ''}
 ${log ? `<div class="box">${log}</div>` : '<div class="box muted">Nothing sent to them yet.</div>'}
@@ -198,4 +210,4 @@ ${lead.ghl_contact_id ? `<a class="btn skip" href="${h(require('./ghl').contactU
 ${n + 1 < link.emails.length ? `<a class="btn skip" href="?i=${n + 1}">Next lead</a>` : ''}`;
 }
 
-module.exports = { announce, sendList, pickList, needsCall, callHours, placeCall, logTries, pageData, pageHtml, loadLink, makeLink };
+module.exports = { announce, sendList, pickList, needsCall, callHours, placeCall, mark, logTries, pageData, pageHtml, loadLink, makeLink };

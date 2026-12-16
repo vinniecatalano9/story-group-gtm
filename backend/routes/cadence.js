@@ -123,7 +123,7 @@ router.get('/call/:id', async (req, res) => {
   const calls = require('../services/callList');
   const d = await calls.pageData(req.params.id, req.query.i).catch(e => { console.error('[calls] page:', e.message); return null; });
   if (!d) return res.status(404).send(callPage('<h1>Link not valid</h1>'));
-  res.send(callPage(calls.pageHtml(d, req.params.id, { note: req.query.m === 'ringing' ? 'Your phone is ringing. Pick up and press 1.' : '' })));
+  res.send(callPage(calls.pageHtml(d, req.params.id, { note: { ringing: 'Your phone is ringing. Pick up and press 1.', talked: 'Got it. Their follow ups are paused.', noanswer: 'Got it. Their follow ups keep going.' }[req.query.m] || '' })));
 });
 
 router.post('/call/:id', express.urlencoded({ extended: false }), async (req, res) => {
@@ -132,6 +132,10 @@ router.post('/call/:id', express.urlencoded({ extended: false }), async (req, re
   const d = await calls.pageData(req.params.id, req.body.i).catch(() => null);
   if (!d) return res.status(404).send(callPage('<h1>Link not valid</h1>'));
   try {
+    if (['talked', 'noanswer'].includes(req.body.action)) {
+      await calls.mark(d.lead, req.body.action);
+      return res.redirect(303, `${req.params.id}?i=${d.n}&m=${req.body.action}`);
+    }
     await calls.placeCall(d.lead, req.body.ring_to);
     res.redirect(303, `${req.params.id}?i=${d.n}&m=ringing`); // a refresh must not dial again
   } catch (e) {
