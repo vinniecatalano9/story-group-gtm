@@ -106,15 +106,16 @@ async function campaignByProfileUrl() {
   const c = await axios.post(`${HR_BASE}/campaign/GetAll`, { offset: 0, limit: 100 }, { headers: hrHeaders() });
   const camps = (c.data?.items || []).filter(x => CAMPAIGN_NAME_MATTERS.test(x.name || ''));
   for (const camp of camps) {
-    for (let offset = 0; offset < 20000; offset += 1000) {
+    // HeyReach rejects a limit over 100 with a 400.
+    for (let offset = 0; offset < 20000; offset += 100) {
       const r = await axios.post(`${HR_BASE}/campaign/GetLeadsFromCampaign`,
-        { campaignId: camp.id, offset, limit: 1000 }, { headers: hrHeaders() });
+        { campaignId: camp.id, offset, limit: 100 }, { headers: hrHeaders() });
       const items = r.data?.items || [];
       for (const it of items) {
         const url = normUrl(it.linkedInUserProfile?.profileUrl);
         if (url && !map.has(url)) map.set(url, { id: camp.id, name: camp.name });
       }
-      if (items.length < 1000) break;
+      if (items.length < 100) break;
       await sleep(300);
     }
   }
