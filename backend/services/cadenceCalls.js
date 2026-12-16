@@ -35,7 +35,8 @@ Outcomes (pick exactly one):
 - "talked_yes": they want a meeting / next step, but no specific time was locked in.
 - "hit_once": a real conversation happened but no clear yes to a next meeting (maybe later, thinking about it, send info).
 - "not_interested": they clearly said no, not interested, wrong fit, or asked not to be contacted.
-- "unclear": voicemail, no real conversation, wrong person, transcript too short or garbled, or you genuinely can't tell. Do not guess.
+- "no_answer": voicemail, a phone menu, or nobody picked up. No conversation with the lead.
+- "unclear": no real conversation, wrong person, transcript too short or garbled, or you genuinely can't tell. Do not guess.
 
 The call happened ${callDate ? new Date(callDate).toISOString() : 'recently'}. If the outcome is "meeting", give the meeting start as an ISO 8601 datetime with offset in "meeting_at" (assume Eastern time if they said ET or no zone); if the day or time is not stated clearly, use outcome "talked_yes" instead.
 
@@ -123,6 +124,14 @@ async function checkCalls() {
       if (text && text.length > 200) r = await claudeJSON(prompt(lead, text, t.date), { maxTokens: 900, timeout: 180000 });
       await ref.update({ calls_read: FieldValue.arrayUnion(doc.id) });
       const link = t.transcript_url ? `\n${t.transcript_url}` : '';
+      // Voicemail long enough to be recorded: a try, not a question for Vincent (12/15).
+      if (r.outcome === 'no_answer') {
+        const at = new Date(t.date);
+        const label = `${md(at, lead.tz)} Called, left a voicemail`;
+        await ref.update({ last_touch_at: at, last_touch_label: label, sheet_dirty: true, timeline: FieldValue.arrayUnion({ at, kind: 'note', call_try: true, text: label }) });
+        await cadence.logToNutshell(lead, label, { contacted: !lead.closed_no_response });
+        continue;
+      }
       if (!LABEL[r.outcome] || (r.outcome === 'meeting' && isNaN(new Date(r.meeting_at)))) {
         await ref.update({ timeline: FieldValue.arrayUnion({ at: new Date(), kind: 'note', text: `Call read, outcome unclear: ${r.reason || ''}` }) });
         await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);

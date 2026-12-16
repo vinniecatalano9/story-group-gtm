@@ -391,7 +391,7 @@ async function addLead(p, d, ref, { out, seen, who, owner, form, source, at }) {
     const whose = !owner ? '' : owner.status === 'mine' ? `\n${crmName()}: assigned to you.` : `\n${crmName()}: ${esc(owner.why || 'no owner')} after 15 min, so I treated it as yours. Skip the card if it isn't.`;
     const v = leadForm.view(lead);
     const details = patch.form ? `\n${[v.timeline && `Timeline: ${v.timeline}`, `Budget: ${v.budget || 'not given'}`, lead.phone && `SMS consent: ${v.consent}`].filter(Boolean).map(esc).join(' · ')}` : `\nNo form details in ${crmName()}.`;
-    await ping(`🆕 New ad lead <b>${who}</b> (${esc(source)}) is in sheet row ${row} and the cadence started.\n${[p.email, p.phone, p.company, p.frustration].filter(Boolean).map(esc).join(' · ')}${details}${c ? `\nClearout: ${esc(c.status)}` : ''}${whose}${odd ? `\nGreeting: "Hello," (name check: ${esc(odd)})` : ''}\nNext: ${esc(lead.next_touch_label || 'see the Ad Leads page')}`);
+    await require('./callList').announce(lead, `🆕 New ad lead <b>${who}</b> (${esc(source)}) is in sheet row ${row} and the cadence started.\n${[p.email, p.phone, p.company, p.frustration].filter(Boolean).map(esc).join(' · ')}${details}${c ? `\nClearout: ${esc(c.status)}` : ''}${whose}${odd ? `\nGreeting: "Hello," (name check: ${esc(odd)})` : ''}\nNext: ${esc(lead.next_touch_label || 'see the Ad Leads page')}`);
     // First card now, not on the next tick (speed to lead).
     const q = await cadence.queueDue(key);
     const lag = at ? Math.round((Date.now() - new Date(at)) / 1000) : null;

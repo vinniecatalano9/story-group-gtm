@@ -559,4 +559,4 @@ async function markShown(facts) {
   return writes.length;
 }
 
-module.exports = { digestFacts, weeklyFacts, markShown };
+module.exports = { digestFacts, weeklyFacts, markShown, callsBetween };

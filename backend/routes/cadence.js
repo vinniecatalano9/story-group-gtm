@@ -113,6 +113,33 @@ ${a.channel === 'email' ? `<p class="muted">Subject</p><input name="subject" val
 </form>`}`));
 });
 
+// ── Tap to call (services/callList.js) ──────────────────────────────────────
+// GET only shows the lead. Only the Call button (POST) rings a phone.
+
+const callPage = body => page(`<style>.big{width:100%;font-size:19px;padding:16px}.send:disabled{opacity:.4}.btn{display:inline-block;text-decoration:none;font-weight:600;border-radius:10px;padding:12px 16px;margin:0 8px 8px 0}.row{margin:4px 0}.box{white-space:normal;overflow-wrap:anywhere}.ok{background:#123524}.bad{background:#3d1622}</style>${body}`).replace('<title>Ad lead send</title>', '<title>Call</title><meta name="format-detection" content="telephone=no"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">');
+
+router.get('/call/:id', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const calls = require('../services/callList');
+  const d = await calls.pageData(req.params.id, req.query.i).catch(e => { console.error('[calls] page:', e.message); return null; });
+  if (!d) return res.status(404).send(callPage('<h1>Link not valid</h1>'));
+  res.send(callPage(calls.pageHtml(d, req.params.id, { note: req.query.m === 'ringing' ? 'Your phone is ringing. Pick up and press 1.' : '' })));
+});
+
+router.post('/call/:id', express.urlencoded({ extended: false }), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const calls = require('../services/callList');
+  const d = await calls.pageData(req.params.id, req.body.i).catch(() => null);
+  if (!d) return res.status(404).send(callPage('<h1>Link not valid</h1>'));
+  try {
+    await calls.placeCall(d.lead, req.body.ring_to);
+    res.redirect(303, `${req.params.id}?i=${d.n}&m=ringing`); // a refresh must not dial again
+  } catch (e) {
+    console.warn('[calls] not placed:', e.message);
+    res.status(400).send(callPage(calls.pageHtml(d, req.params.id, { error: `Call not placed: ${e.message}` })));
+  }
+});
+
 router.post('/approval/:id', express.urlencoded({ extended: false }), async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const a = await loadApproval(req).catch(() => null);

@@ -982,6 +982,38 @@ cron.schedule('* * * * *', async () => {
   }
 }, { timezone: 'America/Chicago' });
 
+// Tap to call (services/callList.js): who still needs a call, weekdays 9:30am and 3pm CT.
+for (const at of ['30 9 * * 1-5', '0 15 * * 1-5']) {
+  cron.schedule(at, async () => {
+    try {
+      const r = await require('./services/callList').sendList();
+      console.log('[cron] call list:', JSON.stringify({ due: r.due, listed: (r.names || []).length, skipped: r.skipped }));
+    } catch (e) {
+      console.error('[cron] call list error:', e.message);
+    }
+  }, { timezone: 'America/Chicago' });
+}
+
+// Calls nobody answered go on the lead and in GHL, every 10 minutes.
+cron.schedule('8,18,28,38,48,58 * * * *', async () => {
+  try {
+    const r = await require('./services/callList').logTries();
+    if (r.logged && r.logged.length) console.log('[cron] calls logged:', r.logged.join(', '));
+  } catch (e) {
+    console.error('[cron] call log error:', e.message);
+  }
+}, { timezone: 'America/Chicago', recoverMissedExecutions: true });
+
+// Daily sales report to Reply Bot, weekdays 5:15pm CT (services/dailyReport.js).
+cron.schedule('15 17 * * 1-5', async () => {
+  try {
+    const r = await require('./services/dailyReport').run();
+    console.log('[cron] daily report:', r.skipped || `sent${r.down.length ? `, couldn't read ${r.down.join(', ')}` : ''}`);
+  } catch (e) {
+    console.error('[cron] daily report error:', e.message);
+  }
+}, { timezone: 'America/Chicago', recoverMissedExecutions: true });
+
 // Stripe payment leads: every 10 min (offset from the :00 jobs), known texting
 // codes get assigned to Vincent, renamed and closed Won; unknown codes get one
 // Telegram ping (services/stripeLeads.js).

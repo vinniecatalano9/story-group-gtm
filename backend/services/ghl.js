@@ -99,6 +99,9 @@ const STAGE_DEFAULTS = {
   // just unqualified". Falls back to Closed Lost if the pipeline has no such column.
   unqualified: 'Unqualified',
   lost: 'Closed Lost',
+  // Every round went out and nobody answered (Michelle's holiday plan, 12/15).
+  // Stays open: a later reply or booking moves it back out.
+  no_reply: 'No Reply',
   won: null,                   // won happens in the Sales pipeline, not here
 };
 function stageNames() {
@@ -322,8 +325,9 @@ async function newPipelineOpp({ name, contactId, role = 'new', source, assignedT
 
 /**
  * Move an opportunity forward to a role's stage. Never backward, never out of
- * a closed status. Returns a line for the timeline, or null when `quiet` and
- * nothing changed.
+ * a closed status. No Reply is off to the side (12/15): only a lead still at
+ * Contact #1 or earlier goes in, and any later stage move takes it back out.
+ * Returns a line for the timeline, or null when `quiet` and nothing changed.
  */
 async function moveStage(oppId, role, { quiet = false } = {}) {
   const p = await pipeline();
@@ -334,7 +338,11 @@ async function moveStage(oppId, role, { quiet = false } = {}) {
   if (o.pipelineId !== p.id) return quiet ? null : 'GHL stage not changed: opportunity is in another pipeline';
   if (o.status !== 'open') return quiet ? null : `GHL stage not changed: opportunity is ${o.status}`;
   const cur = p.stages.find(s => s.id === o.pipelineStageId);
-  if (cur && cur.position >= target.position) return quiet ? null : `GHL stage left at ${cur.name} (already there or past it)`;
+  const parked = cur && norm(cur.name) === norm(stageNames().no_reply);
+  if (role === 'no_reply') {
+    const reached = await stageFor('contacted');
+    if (cur && reached && cur.position > reached.position) return quiet ? null : `GHL stage left at ${cur.name} (${parked ? 'already there' : 'further along than No Reply'})`;
+  } else if (!parked && cur && cur.position >= target.position) return quiet ? null : `GHL stage left at ${cur.name} (already there or past it)`;
   await api('PUT', `/opportunities/${oppId}`, { pipelineId: p.id, pipelineStageId: target.id });
   return `GHL stage set to ${target.name}`;
 }
@@ -373,6 +381,12 @@ async function closeOpp(oppId, status, { reason = '', role = null } = {}) {
   }
   await api('PUT', `/opportunities/${oppId}/status`, body);
   return { changed: true, status, reason_set: !!body.lostReasonId, column: column ? column.name : null };
+}
+
+/** Proposals and contracts made in GHL, newest first, 20 at most per GHL call: [{ status, recipients, createdAt, updatedAt }]. */
+async function documents(limit = 20) {
+  const d = await api('GET', `/proposals/document?${qs({ locationId: LOCATION(), limit })}`);
+  return d.documents || d.data || [];
 }
 
 // ── Links ────────────────────────────────────────────────────────────────────
@@ -480,6 +494,6 @@ module.exports = {
   isConfigured, on, api, USERS, ME, userName, dealPipelineIds,
   pipeline, pipelines, stageFor, stageNames, checkConfig, intakePipelineIds,
   findContact, findOrCreateContact, getContact, contactKeys, contactField, findOrCreateBusiness, addNote, notes,
-  searchOpps, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
+  searchOpps, documents, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
   pushScorecard, tasksDue, addTask, oppsSince, ownerOf, contactUrl, oppUrl,
 };

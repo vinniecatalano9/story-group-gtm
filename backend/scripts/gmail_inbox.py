@@ -19,11 +19,15 @@ Reads JSON on stdin, one of:
   {"op": "signature"}
       -> {"ok": true, "html": "..."}  the gmail_signature block from the newest
       sent email that has one ("" when none found).
+  {"op": "sent", "since": "2026-12-15"}
+      -> {"ok": true, "messages": [{to: [...], subject, date, files: [...]}]}
+      Headers and attachment names of everything in Sent Mail since that day,
+      for the daily sales report (services/dailyReport.js). No bodies.
 Same root-only login file as gmail_draft.py.
 """
 import email, imaplib, json, re, sys
 from email.header import decode_header, make_header
-from email.utils import parseaddr, parsedate_to_datetime
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from datetime import datetime
 
 LOGIN = "/root/.gmail-login"
@@ -203,6 +207,32 @@ def new_leads(req):
     return {"ok": True, "messages": out}
 
 
+def sent(req):
+    m = connect()
+    m.select('"[Gmail]/Sent Mail"', readonly=True)
+    day = datetime.strptime(req["since"], "%Y-%m-%d").strftime("%d-%b-%Y")
+    typ, data = m.search(None, f"(SINCE {day})")
+    ids = data[0].split()
+    out = []
+    if ids:
+        typ, got = m.fetch(b",".join(ids), "(BODYSTRUCTURE BODY.PEEK[HEADER.FIELDS (TO CC SUBJECT DATE)])")
+        for i, part in enumerate(got):
+            if not isinstance(part, tuple):
+                continue
+            msg = email.message_from_bytes(part[1])
+            # BODYSTRUCTURE can come before or after the headers in the answer.
+            shape = part[0] + (got[i + 1] if i + 1 < len(got) and isinstance(got[i + 1], bytes) else b"")
+            files = re.findall(rb'"(?:FILE)?NAME" "([^"]+)"', shape, re.I)
+            try:
+                date = parsedate_to_datetime(msg.get("Date")).isoformat()
+            except Exception:
+                date = None
+            to = [a.lower() for _, a in getaddresses(msg.get_all("To", []) + msg.get_all("Cc", [])) if "@" in a]
+            out.append({"to": to, "subject": hdr(msg.get("Subject")), "date": date, "files": sorted({f.decode("utf-8", "replace") for f in files})})
+    m.logout()
+    return {"ok": True, "messages": out}
+
+
 def signature(req):
     m = connect()
     m.select('"[Gmail]/Sent Mail"', readonly=True)
@@ -236,7 +266,7 @@ def signature(req):
 if __name__ == "__main__":
     try:
         req = json.load(sys.stdin)
-        print(json.dumps({"replies": replies, "bounces": bounces, "new_leads": new_leads, "signature": signature}[req["op"]](req)))
+        print(json.dumps({"replies": replies, "bounces": bounces, "new_leads": new_leads, "signature": signature, "sent": sent}[req["op"]](req)))
     except Exception as e:
         print(json.dumps({"ok": False, "error": str(e)[:300]}))
         sys.exit(1)

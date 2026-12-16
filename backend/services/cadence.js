@@ -265,13 +265,13 @@ async function startLead(email) {
   const last = toDate(lead.email1_sent_at);
   if (last && Date.now() - last.getTime() < RESTART_DAYS * 864e5) throw new Error(`Email 1 already went out ${shortDate(last, lead.tz)}; one first email per lead per ${RESTART_DAYS} days`);
   await saveLead(lead.email, {
-    state: 'active', running: true, track: 'intro', track_started_at: new Date(), tagged_at: new Date(),
-    day1: null, steps_done: {}, thread: null, offer: null, blocked_reason: null, pending_approval: null, sheet_dirty: true,
+    state: 'active', running: true, track: 'intro', pace: PACE(), track_started_at: new Date(), tagged_at: new Date(),
+    day1: null, steps_done: {}, thread: null, offer: null, closed_no_response: null, blocked_reason: null, pending_approval: null, sheet_dirty: true,
   });
   await addTimeline(lead.email, timelineEntry('outcome', { text: 'Tagged: cadence started' }));
   await logToNutshell(lead, lead.opener === 'sg'
-    ? `${today(lead.tz)} Cadence started (Michelle's lead, backlog queue).`
-    : `${today(lead.tz)} Ad lead cadence started ("Become Impossible to Ignore" form lead).`);
+    ? `${today(lead.tz)} Follow up started (Michelle's lead).`
+    : `${today(lead.tz)} New ad lead ("Become Impossible to Ignore" form). Follow up started.`);
   return refreshNext(lead.email);
 }
 
@@ -399,12 +399,15 @@ async function setOutcome(email, outcome, { meeting_at, source = '', note = '' }
  */
 function nextStep(lead) {
   if (!lead.running || !lead.track) return null;
+  const fast = lead.pace === 'fast' && lead.track === 'intro';
   const steps = copy.TRACKS[lead.track];
   const done = lead.steps_done || {};
   const tz = lead.tz || 'America/New_York';
   let heldStep = null;
   for (const step of steps) {
     if (done[step.id]) continue;
+    if (step.fastOnly && !fast) return { step, skip: 'not on this schedule' };
+    if (step.onlyWithoutText && canText(lead)) return { step, skip: 'the text covers this' };
     if (step.channel === 'sms' && !canText(lead)) return { step, skip: lead.sms_failed ? 'texts failed' : require('./leadForm').textBlock(lead) || 'email only' };
     if (step.channel === 'email' && emailHeld(lead)) { heldStep = heldStep || step; continue; } // held, not skipped: goes once Vincent says send
     if (step.channel === 'email' && !canEmail(lead)) return { step, skip: lead.email_bounced ? 'email bounced' : lead.email_bad ? 'email invalid' : 'no email' };
@@ -444,8 +447,9 @@ function nextStep(lead) {
     if (step.afterMinutes) {
       const prev = step.after ? copy.stepById(step.after) : steps[steps.indexOf(step) - 1];
       const prevAt = toDate(done[prev.id] && done[prev.id].at) || new Date();
-      return { step, due: intoWindow(new Date(prevAt.getTime() + step.afterMinutes * 6e4), tz) };
+      return { step, due: intoWindow(new Date(prevAt.getTime() + ((fast && step.fastAfterMinutes) || step.afterMinutes) * 6e4), tz) };
     }
+    if (fast && step.round) return { step, due: roundDue(step, steps, lead) };
     // Day N: N-1 calendar days after day 1, moved to a weekday, never the same
     // day as the last touch, at the time of day Email 1 went out (or 10am).
     const [y, m, d] = (lead.day1 || z.dayKey(z.parts(new Date(), tz))).split('-').map(Number);
@@ -461,6 +465,43 @@ function nextStep(lead) {
     return { step, due };
   }
   return heldStep ? { step: heldStep, held: true } : null;
+}
+
+// ── The fast pace: 4 rounds in 2 working days (Vincent, 12/15) ───────────────
+// Round 1 right away, then the next open half day each time: "later that day",
+// "the following morning", "the following afternoon" in Michelle's plan. Rounds
+// sit at least 3 hours apart, weekdays only, in the lead's time zone. Each lead
+// lands up to 25 minutes after the half hour so a batch doesn't go out at once.
+// CADENCE_PACE=slow puts new leads back on the 14 day schedule.
+const PACE = () => (process.env.CADENCE_PACE === 'slow' ? 'slow' : 'fast');
+const ROUND_GAP_MIN = 180;
+const ROUND_PAIR_MIN = 10; // text, then the email, inside one round
+const HALF_DAYS = [[9, 45], [14, 30]];
+const LAST_ROUND_HOUR = 17;
+
+/** The first half-day start on or after `after`, or `after` itself on a weekday afternoon before 5pm. */
+function roundSlot(after, tz, spread = 0) {
+  let day = z.parts(after, tz);
+  for (let i = 0; i < 15; i++, day = z.addDays(day, 1)) {
+    if (!z.isWeekday(day)) continue;
+    for (const [h, min] of HALF_DAYS) {
+      const t = z.instant(tz, day.y, day.m, day.d, h, min);
+      if (t >= after) return new Date(t.getTime() + spread * 6e4);
+    }
+    if (i === 0 && after <= z.instant(tz, day.y, day.m, day.d, LAST_ROUND_HOUR)) return after;
+  }
+  return after;
+}
+
+function roundDue(step, steps, lead) {
+  const done = lead.steps_done || {};
+  const tz = lead.tz || 'America/New_York';
+  const latest = pick => steps.filter(pick).map(s => toDate(done[s.id] && done[s.id].at)).filter(Boolean).sort((a, b) => b - a)[0] || null;
+  const same = latest(s => s.round === step.round);
+  if (same) return intoWindow(new Date(same.getTime() + ROUND_PAIR_MIN * 6e4), tz);
+  const prev = latest(s => s.round < step.round) || toDate(lead.email1_sent_at) || toDate(lead.track_started_at) || new Date();
+  const spread = [...`${lead.email}${step.round}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 26;
+  return intoWindow(roundSlot(new Date(prev.getTime() + ROUND_GAP_MIN * 6e4), tz, spread), tz);
 }
 
 /** Recompute next step / due / sheet labels; finish the track when nothing's left. */
@@ -1386,7 +1427,9 @@ async function onReply(lead, channel, text, at, replyId = null) {
     await saveLead(lead.email, { state: 'replied', running: false, next_step: null, next_due_at: null, next_touch_label: '', replied_at: toDate(at) || new Date(), sheet_dirty: true });
   }
   await addTimeline(lead.email, timelineEntry('reply', { channel, text: String(text).slice(0, 1500), reply_at: toDate(at) || null }));
-  await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} ${stop ? 'Texted STOP (opted out of texts)' : `Replied by ${channel === 'sms' ? 'text' : 'email'}`}\n\n${String(text).slice(0, 1500)}`);
+  await logToNutshell(lead, `${shortDate(toDate(at) || new Date(), lead.tz)} ${stop ? 'Texted STOP (opted out of texts)' : `Replied by ${channel === 'sms' ? 'text' : 'email'}`}\n\n${String(text).slice(0, 1500)}`,
+    // Already in No Reply: their answer puts them back at Contact #1.
+    { contacted: !stop && !!lead.closed_no_response });
   // A clean yes to an offered time books the call (or puts a Book button on this card).
   const booking = stop ? null : booked || (hasCall ? null : await require('./autoBook').handleReply(lead, text));
   const after = stop ? '' : await followThrough(await getLead(lead.email), channel, text, booking, replyId);
@@ -1598,9 +1641,9 @@ const GHL_CLOSE = {
   not_qualified: ['Not a strategic fit', 'unqualified', 'abandoned'],
   no_contact: [NO_CONTACT, 'unqualified', 'abandoned'],
   not_interested: ['Said no', 'lost', 'lost'],
-  no_response: ['Never responded', 'lost', 'lost'],
 };
-const GHL_ROLE = { contacted: 'contacted', hit_once: 'contacted', talked_yes: 'qualified', meeting: 'meeting' };
+// No answer after every round: the No Reply stage, still open (12/15; was Closed Lost, "Never responded").
+const GHL_ROLE = { no_response: 'no_reply', contacted: 'contacted', hit_once: 'contacted', talked_yes: 'qualified', meeting: 'meeting' };
 
 async function ghlApplyStage(lead, oppId, outcome) {
   const ghl = require('./ghl');
@@ -1832,6 +1875,7 @@ function touchesSoFar(lead) {
       }
       if (t.kind === 'reply') return t.channel === 'sms' && rc.isStop(t.text) ? 'Texted STOP' : `Replied (${t.channel === 'sms' ? 'text' : 'email'})`;
       if (t.kind === 'call') return 'Call';
+      if (t.call_try) return 'Called';
       if (t.kind === 'outcome' && t.outcome) return OUTCOME_SHORT[t.outcome] || null;
       return null;
     })
@@ -1968,17 +2012,28 @@ async function runIntake() {
   }
 }
 
-// The intro track ran out and they never replied (state 'done'): once
-// NO_RESPONSE_DAYS pass after the last touch, the Nutshell lead closes as
-// Lost, "Never responded" (Vincent, 10/30). A reply after that still pings.
+// The intro track ran out and they never replied (state 'done'): the lead moves
+// to the No Reply stage in GHL (12/15; on Nutshell it closes as Lost, "Never
+// responded"). The fast pace waits one working day after the last touch, the
+// older schedule NO_RESPONSE_DAYS. A reply after that still pings and takes the
+// lead back out of No Reply.
 const NO_RESPONSE_DAYS = 3;
-async function closeNoResponse(lead) {
+function noResponseDue(lead, now = new Date()) {
   const last = toDate(lead.last_touch_at);
-  if (!last || Date.now() - last < NO_RESPONSE_DAYS * 864e5) return false;
+  if (!last) return false;
+  if (lead.pace !== 'fast') return now - last >= NO_RESPONSE_DAYS * 864e5;
+  const tz = lead.tz || 'America/New_York';
+  const p = z.parts(last, tz);
+  const day = z.weekdayOnOrAfter(z.addDays(p, 1));
+  return now >= z.instant(tz, day.y, day.m, day.d, p.h, p.min);
+}
+async function closeNoResponse(lead) {
+  if (!noResponseDue(lead)) return false;
   const touches = Object.values(lead.steps_done || {}).filter(s => s && s.status === 'sent').length;
   await saveLead(lead.email, { closed_no_response: new Date(), sheet_dirty: true });
-  await addTimeline(lead.email, timelineEntry('outcome', { text: `No reply after the full cadence (${touches} touches)` }));
-  await logToNutshell(lead, `${today(lead.tz)} No reply after the full cadence (${touches} touches). Closed as Lost, Never responded.`, { outcome: 'no_response' });
+  await addTimeline(lead.email, timelineEntry('outcome', { text: `No reply after ${touches} messages` }));
+  const where = require('./ghl').on('cadence') ? 'Moved to No Reply.' : 'Closed as Lost, Never responded.';
+  await logToNutshell(lead, `${today(lead.tz)} No reply after ${touches} message${touches === 1 ? '' : 's'}. ${where}`, { outcome: 'no_response' });
   return true;
 }
 
@@ -2030,7 +2085,7 @@ async function dryRun(email, { at, track = 'intro' } = {}) {
   // Walk the track as if every step went out on time. Holds nothing, sends nothing.
   // Later steps plan times against today's calendar and holds, so they're a preview.
   const sendAt = at ? new Date(at) : intoWindow(new Date(), lead.tz);
-  const sim = { ...lead, hold_reason: null, running: true, track, steps_done: {}, day1: null, email1_sent_at: null, offer: null };
+  const sim = { ...lead, pace: lead.running ? lead.pace : PACE(), hold_reason: null, running: true, track, steps_done: {}, day1: null, email1_sent_at: null, offer: null };
   const steps = [];
   let first = null;
   for (let guard = 0; guard < 12; guard++) {
@@ -2080,4 +2135,5 @@ module.exports = {
   listCopy, saveCopy, approve, skip, dispatch, tick, checkReplies, syncSheet, dryRun, status, inWindow, intoWindow,
   approvalsCol, queueStep, drainNutshell, touchesSoFar, dispatchApproved, rebuildPending, markChannelDead, closeUnreachable, unreachableWhy, NO_CONTACT, realEmail, verifyLeadEmail, setEmailDecision, emailGate, emailHeld, pendingCards, approveMany, checkBatchToken, refreshBatchCard, cardTimes, ping, needsYou, replyTodo, fullName, esc, DASHBOARD_URL, gmailInbox, queueDue, runIntake, saveLead, canEmail, ghlBooking, applyGhlBooking,
   noShowRebook, addTimeline, timelineEntry, onReply, onLaterReply, confirmText, confirmSms, movedText, movedSms, sendThreadEmail, sendThreadText, whichQuestion, whichText, whichSms, followThrough, doneWatch,
+  roundSlot, noResponseDue, logToNutshell, canText, PUBLIC_URL, toDate,
 };

@@ -72,31 +72,35 @@ function openerFor(lead) {
 
 // `day` counts from the lead's day 1 (the day Email 1 went out, or the day the
 // outcome was set), in the lead's time zone, weekdays only.
+//
+// `round` is the fast pace (Vincent, 12/15, from Michelle's holiday plan): 4
+// rounds in 2 working days, for every lead started since then. Leads already
+// running keep the `day` schedule. Timing: services/cadence.js nextStep.
 const TRACKS = {
   intro: [
     {
-      id: 'email1', channel: 'email', day: 1, label: 'Email 1', approved: true, subject: SUBJECT,
+      id: 'email1', round: 1, channel: 'email', day: 1, label: 'Email 1', approved: true, subject: SUBJECT,
       template: `Hey {first},\n\n{opener} {frustration_line} Would love to hop on a quick call to learn what {work_phrase} on and share where we see opportunities to get {visibility_target} more visibility.\n\n{times_question}\n\nBest,\nVincent`,
     },
     // First touch for a lead with no working email (no valid email, or Email 1
     // bounced before Text 1). [CLAUDE'S DRAFT, adapted from Email 1: off until Vincent approves]
     {
-      id: 'text_intro', channel: 'sms', day: 1, immediate: true, label: 'Text intro (no email)', approved: false, onlyWithoutEmail: true,
+      id: 'text_intro', round: 1, channel: 'sms', day: 1, immediate: true, label: 'Text intro (no email)', approved: false, onlyWithoutEmail: true,
       template: "Hi {first}, it's Vincent with Story Group. {opener} {times_question_text}",
     },
     {
-      id: 'text1', channel: 'sms', day: 1, afterMinutes: 60, label: 'Text 1', approved: true, reuseOffer: 'email1', after: 'email1', skipWithoutEmail: true,
+      id: 'text1', round: 1, channel: 'sms', day: 1, afterMinutes: 60, fastAfterMinutes: 10, label: 'Text 1', approved: true, reuseOffer: 'email1', after: 'email1', skipWithoutEmail: true,
       template: `Hi {first}, it's Vincent with Story Group. Just sent you an email about {email_ref}. {times_question_text}`,
     },
-    { id: 'text2', channel: 'sms', day: 2, label: 'Text 2', approved: true,
+    { id: 'text2', round: 2, channel: 'sms', day: 2, label: 'Text 2', approved: true,
       template: 'Hey {first}, not sure if text or email is better for you. {day} at {time} ET is open for a quick call. Does that work?' },
-    { id: 'email2', channel: 'email', day: 4, label: 'Email 2', approved: true,
+    { id: 'email2', round: 2, channel: 'email', day: 4, label: 'Email 2', approved: true,
       template: 'Hey {first},\n\nAny thoughts on my last note? Happy to find 15 to 30 minutes that works for you. What does your week look like?\n\nBest,\nVincent' },
-    { id: 'text3', channel: 'sms', day: 6, label: 'Text 3', approved: true,
+    { id: 'text3', round: 3, channel: 'sms', day: 6, label: 'Text 3', approved: true,
       template: "Hey {first}, I'm sure this got buried. Does {day} at {time} ET work for a quick call?" },
-    { id: 'email3', channel: 'email', day: 9, label: 'Email 3', approved: true,
+    { id: 'email3', round: 3, channel: 'email', day: 9, label: 'Email 3', approved: true,
       template: "Hey {first},\n\nI'm sure this got lost in your inbox. You filled out our form on Facebook or Instagram {when}. Does {day} at {am} or {pm} ET work?\n\nBest,\nVincent" },
-    { id: 'text4', channel: 'sms', day: 14, label: 'Text 4 (breakup)', approved: true,
+    { id: 'text4', round: 4, channel: 'sms', day: 14, label: 'Text 4 (breakup)', approved: true,
       template: 'Hey {first}, looks like now might not be the right time. Should I close this out, or is getting more visibility still on your list?' },
   ],
   // OFF (Vincent, 10/22): the automation only reaches leads who haven't been
@@ -140,6 +144,15 @@ const TRACKS = {
       template: "Looks like we missed each other, happens. I've got {noshow_times}. Which works?" },
   ],
 };
+
+// Round 4 for a lead we can't text (most of them: no SMS consent on the form).
+// Text 4's approved words as an email. [CLAUDE'S IDEA, waiting on Vincent's OK]:
+// set approved to true and it joins the fast pace.
+const EMAIL4 = {
+  id: 'email4', round: 4, channel: 'email', day: 14, label: 'Email 4 (breakup)', approved: false, fastOnly: true, onlyWithoutText: true,
+  template: 'Hey {first},\n\nLooks like now might not be the right time. Should I close this out, or is getting more visibility still on your list?\n\nBest,\nVincent',
+};
+if (EMAIL4.approved) TRACKS.intro.push(EMAIL4);
 
 const DISABLED_TRACKS = ['nurture', 'booking'];
 for (const t of DISABLED_TRACKS) for (const step of TRACKS[t]) step.disabled = true;
@@ -255,4 +268,4 @@ function render(template, lead, times = {}, meeting = {}) {
 const renderFor = (step, template, lead, times, meeting) =>
   render(template, step.channel === 'sms' ? { ...lead, greet_name: lead.sms_name || '' } : lead, times, meeting);
 
-module.exports = { SG_OPENER, WEB_OPENER, openerKey, SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };
+module.exports = { EMAIL4, SG_OPENER, WEB_OPENER, openerKey, SUBJECT, TRACKS, DISABLED_TRACKS, ALL_STEPS, stepById, usesTimes, render: renderFor, frustrationLine, situationLine, nameInDoubt };

@@ -179,6 +179,38 @@ async function hadCallWith(phone, since) {
   return (live.records || []).some(r => [r.from && r.from.phoneNumber, r.to && r.to.phoneNumber].includes(num));
 }
 
+/** Outbound voice calls since dateFrom (ISO), oldest first: [{ id, to, at, duration, result, recorded }]. */
+async function outboundCalls(dateFrom) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const data = await api('/restapi/v1.0/account/~/extension/~/call-log', { type: 'Voice', direction: 'Outbound', view: 'Detailed', dateFrom, perPage: '100', page: String(page) });
+    for (const r of data.records || []) out.push({ id: String(r.id), to: r.to && r.to.phoneNumber, at: r.startTime, duration: r.duration || 0, result: r.result || '', recorded: !!r.recording });
+    if (!data.navigation || !data.navigation.nextPage) break;
+  }
+  return out.sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
+/** Texts sent from this line since dateFrom (ISO), automatic and typed alike: [{ id, to, at }]. */
+async function outboundSms(dateFrom) {
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const data = await api('/restapi/v1.0/account/~/extension/~/message-store', { messageType: 'SMS', direction: 'Outbound', dateFrom, perPage: '100', page: String(page) });
+    for (const m of data.records || []) out.push({ id: String(m.id), to: m.to && m.to[0] && m.to[0].phoneNumber, at: m.creationTime, status: m.messageStatus });
+    if (!data.navigation || !data.navigation.nextPage) break;
+  }
+  return out.filter(m => !FAILED_STATUSES.includes(m.status));
+}
+
+/**
+ * RingOut: rings `from` (Vincent's phone), asks him to press 1 so voicemail
+ * can't answer for him, then dials `to` showing the business number.
+ */
+async function ringOut({ from, to }) {
+  return post('/restapi/v1.0/account/~/extension/~/ring-out', {
+    from: { phoneNumber: from }, to: { phoneNumber: to }, callerId: { phoneNumber: await smsFromNumber() }, playPrompt: true,
+  });
+}
+
 // A text RingCentral couldn't deliver (bad number, landline, carrier refusal).
 const FAILED_STATUSES = ['SendingFailed', 'DeliveryFailed'];
 const isNumberFailure = e => !!e && e.status !== 401 && e.status !== 403 && e.status !== 429
@@ -192,4 +224,4 @@ async function getMessage(id) {
 const STOP_WORDS = /^\s*(stop|stopall|unsubscribe|cancel|end|quit|stop all|remove me|opt out|optout)\s*[.!]?\s*$/i;
 const isStop = text => STOP_WORDS.test(String(text || ''));
 
-module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, getMessage, FAILED_STATUSES, isNumberFailure };
+module.exports = { isConfigured, getToken, api, whoAmI, getRecordedCalls, sendSms, getInboundSms, smsStatus, toE164, isStop, hadCallWith, outboundCalls, outboundSms, ringOut, getMessage, FAILED_STATUSES, isNumberFailure };
