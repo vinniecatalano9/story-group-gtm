@@ -65,6 +65,19 @@ async function calendarToday(start, now, isMine) {
 }
 
 /**
+ * New leads run from the last report to this one (5:15pm to 5:15pm, over the
+ * weekend and holidays too). Counted by calendar day, a lead from 11pm was on
+ * neither report (Karina Loyo, 12/15).
+ */
+function leadWindow(now) {
+  const day = z.parts(now, CT);
+  let prev = z.addDays(day, -1);
+  while (!z.isWeekday(prev)) prev = z.addDays(prev, -1);
+  const at = d => z.instant(CT, d.y, d.m, d.d, 17, 15);
+  return { from: at(prev), to: new Date(Math.min(now, at(day))) };
+}
+
+/**
  * The day's numbers. Each value is a number, or null when its source failed.
  * `now` is the moment the report is for (a past evening works too).
  */
@@ -72,6 +85,7 @@ async function facts({ now = new Date() } = {}) {
   const day = z.parts(now, CT);
   const start = z.instant(CT, day.y, day.m, day.d);
   const inDay = at => { const t = toDate(at); return !!t && t >= start && t <= now; };
+  const win = leadWindow(now);
   const down = [];
   const get = async (label, fn) => { try { return await fn(); } catch (e) { down.push(label); console.warn(`[report] ${label}:`, e.message); return null; } };
 
@@ -79,7 +93,7 @@ async function facts({ now = new Date() } = {}) {
   const isMine = ownerCheck(leads);
   const pipes = await get('Go High Level pipelines', () => ghl.intakePipelineIds());
 
-  const added = pipes && await get('new leads', async () => (await ghl.oppsSince(start, { assignedTo: ghl.ME(), pipelineIds: pipes, limit: 100 })).filter(o => inDay(o.createdAt)));
+  const added = pipes && await get('new leads', async () => (await ghl.oppsSince(win.from, { assignedTo: ghl.ME(), pipelineIds: pipes, limit: 100 })).filter(o => new Date(o.createdAt) <= win.to));
   const calls = await get('calls', async () => keep((await rc.outboundCalls(start.toISOString())).filter(c => inDay(c.at)), c => isMine({ phone: c.to })));
   const texts = await get('texts', async () => keep((await rc.outboundSms(start.toISOString())).filter(t => inDay(t.at)), t => isMine({ phone: t.to })));
   const emails = await get('emails', async () => {
@@ -167,4 +181,4 @@ async function run({ send = true, now = new Date() } = {}) {
   return { text: t, down: f.down };
 }
 
-module.exports = { run, facts, text, ownerCheck };
+module.exports = { run, facts, text, ownerCheck, leadWindow };
