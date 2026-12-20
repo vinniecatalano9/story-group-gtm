@@ -97,9 +97,11 @@ async function run({ dryRun = false } = {}) {
   }
 
   // 4. People waiting on Vincent.
+  // Leads with a held draft get their own list from cron/heldDraftAlert.js at 8:05, so skip them here.
+  const { findHeld } = require('./heldDraftAlert');
   for (const [email, l] of leads) {
     const at = toDate(l.replied_at);
-    if (l.state === 'replied' && at && now - at > DAY) issues.push(`${esc([l.first_name, l.last_name].filter(Boolean).join(' ') || email)} replied ${Math.round((now - at) / DAY)}d ago and has no outcome set`);
+    if (l.state === 'replied' && at && now - at > DAY && !findHeld(l)) issues.push(`${esc([l.first_name, l.last_name].filter(Boolean).join(' ') || email)} replied ${Math.round((now - at) / DAY)}d ago and has no outcome set`);
   }
   try {
     const ra = await db.collection('reply_approvals').where('status', '==', 'pending').get();

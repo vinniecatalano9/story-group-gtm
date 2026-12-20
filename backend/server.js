@@ -947,6 +947,17 @@ cron.schedule('0 8 * * *', async () => {
   }
 }, { timezone: 'America/Chicago' });
 
+// Held draft alert (Vincent, 12/20): every day 8:05am, weekends and the Dec 24 to Jan 1 closure
+// too, Reply Bot lists drafts held for him that have sat unsent 12+ hours.
+cron.schedule('5 8 * * *', async () => {
+  try {
+    const r = await require('./cron/heldDraftAlert').run();
+    console.log('[cron] held draft alert:', JSON.stringify({ held: r.held, waiting: r.waiting, skipped: r.skipped }));
+  } catch (e) {
+    console.error('[cron] held draft alert error:', e.message);
+  }
+}, { timezone: 'America/Chicago' });
+
 // Reply follow-up auto-enroll: every 5 min, look for our sent answer to each
 // replied lead and decide its Instantly subsequence. Does nothing unless
 // SUBSEQ_AUTO_ENROLL is shadow or live (services/subseqEnroll.js).

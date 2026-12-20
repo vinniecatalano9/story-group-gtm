@@ -383,8 +383,10 @@ async function handleReply(lead, text) {
 // ── A time of their own (Vincent, 12/6) ──────────────────────────────────────
 // A lead with no call booked names a day and time we didn't offer. If it's a
 // weekday between 9am and 5pm Central, an hour or more out, and the calendar
-// is free, book it (auto mode). Otherwise the reply is held and the draft
-// offers the nearest open times (cadenceTriage.js gets `proposed`).
+// is free, book it (auto mode). Busy then: the lead is told so and offered the
+// nearest open times on its own (cadenceAutoReply.js, 12/20). Any other miss
+// (outside hours, a weekend, under an hour out, a booking error) is held and the
+// draft offers the nearest open times (cadenceTriage.js gets `proposed`).
 const OWN_TZ = 'America/Chicago';
 
 /** Claude pulls one specific proposed time out of a reply: a Date or null. */
@@ -428,7 +430,9 @@ async function theirOwnTime(lead, text, nameHtml) {
   if (!SCRIPT_URL() || !SECRET() || MODE() !== 'auto') return { line: `🕒 ${nameHtml} asked for <b>${label} ET</b>. Auto-booking is off, so book it yourself.`, proposed: null };
   const r = await book(lead.email, t, { source: 'a time they named' });
   if (r.status === 'booked') return { line: resultLine(r, label, nameHtml).replace('Booked', 'Booked their time,'), booked: true, at: r.at, invited: r.invited };
-  if (r.status === 'taken') return { line: `🕒 ${nameHtml} asked for <b>${label} ET</b>, but you're busy then. The draft offers the nearest open times.`, proposed: `${theirs}, calendar busy` };
+  // own_time_taken: cadence.followThrough answers this one on its own with the nearest open times
+  // (cadenceAutoReply.js, 12/20); when it can't, the draft held for Vincent offers them.
+  if (r.status === 'taken') return { line: `🕒 ${nameHtml} asked for <b>${label} ET</b>, but you're busy then.`, proposed: `${theirs}, calendar busy`, own_time_taken: t };
   return { line: resultLine(r, label, nameHtml).replace('picked', 'asked for'), proposed: theirs };
 }
 

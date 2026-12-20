@@ -125,13 +125,21 @@ function candidates(day, fromHour, toHour, notBefore) {
 // overSoft (Vincent, 12/15): a new lead gets the soonest open times even when an
 // older lead's follow up offered the same one. Booking rechecks the calendar, so
 // two yeses can't double book: the second is told it's taken and gets new times.
-async function planOffer({ sendAt = new Date(), key = '', soonest = false, overSoft = false } = {}) {
+// notBefore (12/20): only times at or after this instant, and the first day looked at is
+// that day (a lead's own time got taken: offer the nearest open times after it, not
+// tomorrow's first). lookahead: business days to look through (replies use more, so
+// the Dec 24 to Jan 8 closure still finds open days instead of nothing).
+async function planOffer({ sendAt = new Date(), key = '', soonest = false, overSoft = false, notBefore = null, lookahead = LOOKAHEAD_DAYS } = {}) {
   // The day is Vincent's (Central): 11pm to midnight CT is already tomorrow in ET,
   // so a lead at 11:03pm Tuesday was never offered Wednesday (Karina Loyo, 12/15).
   const sendCt = z.parts(sendAt, 'America/Chicago');
   const today = { y: sendCt.y, m: sendCt.m, d: sendCt.d, dow: sendCt.dow };
+  const nb = notBefore ? toDate(notBefore) : null;
+  const nbCt = nb && nb > sendAt ? z.parts(nb, 'America/Chicago') : null;
+  const startDay = nbCt ? { y: nbCt.y, m: nbCt.m, d: nbCt.d, dow: nbCt.dow } : z.addDays(today, 1);
+  const cand = (day, a, b) => candidates(day, a, b, nbCt ? nb : undefined);
   const bizDays = [];
-  for (let x = z.addDays(today, 1); bizDays.length < LOOKAHEAD_DAYS; x = z.addDays(x, 1)) if (z.isWeekday(x)) bizDays.push(x);
+  for (let x = startDay; bizDays.length < lookahead; x = z.addDays(x, 1)) if (z.isWeekday(x)) bizDays.push(x);
   const last = bizDays[bizDays.length - 1];
 
   const { busy, unreadable } = await calendarBusy(z.instant(ET, today.y, today.m, today.d), z.instant(ET, last.y, last.m, last.d, 23, 59));
@@ -145,7 +153,7 @@ async function planOffer({ sendAt = new Date(), key = '', soonest = false, overS
   // Today: only when the send is before 2:30pm Central (Vincent, 12/4; was 3pm);
   // then from 1 hour after the send (on the half hour), ending by 5pm ET.
   let todaySlot = null;
-  if (z.isWeekday(today) && (ct => ct.h + ct.min / 60)(z.parts(sendAt, 'America/Chicago')) < TODAY_CUTOFF_CT_HOUR) {
+  if (!nbCt && z.isWeekday(today) && (ct => ct.h + ct.min / 60)(z.parts(sendAt, 'America/Chicago')) < TODAY_CUTOFF_CT_HOUR) {
     const earliest = new Date(Math.ceil((sendAt.getTime() + 60 * 6e4) / (SLOT_MIN * 6e4)) * SLOT_MIN * 6e4);
     todaySlot = lateFirst(candidates(today, 9, 17, earliest)).find(unheld) || null;
   }
@@ -155,8 +163,8 @@ async function planOffer({ sendAt = new Date(), key = '', soonest = false, overS
   // offered again, the oldest hold first.
   let pick = null;
   for (const day of bizDays) {
-    const am = lateFirst(candidates(day, ...AM_WIN)).find(unheld);
-    const pm = candidates(day, ...PM_WIN).find(unheld);
+    const am = lateFirst(cand(day, ...AM_WIN)).find(unheld);
+    const pm = cand(day, ...PM_WIN).find(unheld);
     if (am && pm) { pick = { day, am, pm }; break; }
   }
   // Answering a reply (a reschedule, "any day this week"): the soonest day with
@@ -166,12 +174,17 @@ async function planOffer({ sendAt = new Date(), key = '', soonest = false, overS
   if (soonest) {
     for (const day of bizDays) {
       if (pick && z.dayKey(pick.day) === z.dayKey(day)) break;
-      const am = lateFirst(candidates(day, ...AM_WIN)).filter(unheld);
-      const pm = candidates(day, ...PM_WIN).filter(unheld);
-      const half = (am.length ? am : pm).slice().sort((x, y) => x - y);
-      if (!half.length) continue;
-      const first = am.length ? am[0] : pm[0];
-      const second = half.find(t => Math.abs(t - first) >= 90 * 6e4) || null;
+      const am = lateFirst(cand(day, ...AM_WIN)).filter(unheld);
+      const pm = cand(day, ...PM_WIN).filter(unheld);
+      // Never a time before 9:30am Central while another later time is open that day
+      // (Vincent, 12/9): an early time is the second pick only when it is all that's left.
+      const later = [...am.filter(t => !isEarly(t)), ...pm];
+      const early = am.filter(isEarly);
+      const pool = later.length ? later : early;
+      if (!pool.length) continue;
+      const first = pool[0];
+      const others = (later.length > 1 ? later : [...later, ...early]).filter(t => t !== first);
+      const second = others.find(t => Math.abs(t - first) >= 90 * 6e4) || others.slice().sort((a, b) => Math.abs(b - first) - Math.abs(a - first))[0] || null;
       const two = [first, second].filter(Boolean).sort((x, y) => x - y);
       pick = { day, am: two[0], pm: two[1] || null };
       break;
@@ -179,7 +192,7 @@ async function planOffer({ sendAt = new Date(), key = '', soonest = false, overS
   }
   if (!pick) {
     const oldest = list => list.filter(open).sort((x, y) => (isEarly(x) - isEarly(y)) || holdAge(x) - holdAge(y))[0] || null;
-    const options = bizDays.map(day => ({ day, am: oldest(candidates(day, ...AM_WIN)), pm: oldest(candidates(day, ...PM_WIN)) }));
+    const options = bizDays.map(day => ({ day, am: oldest(cand(day, ...AM_WIN)), pm: oldest(cand(day, ...PM_WIN)) }));
     pick = options.find(o => o.am && o.pm) || options.find(o => o.am || o.pm) || null;
   }
   return {

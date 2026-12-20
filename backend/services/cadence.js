@@ -1245,8 +1245,10 @@ async function block(lead, reason) {
 // ── Reply follow-through (Vincent, 12/6) ─────────────────────────────────────
 // A clean yes that books a call gets a short confirm in their email thread
 // (Ana Sholin said "3:30 P.M. E.T. Thank you!" on 12/2 and got only the
-// invite). Every other reply gets a held draft (services/cadenceTriage.js):
-// nothing else is sent on its own. CADENCE_REPLY_TEST_TO sends the confirm to
+// invite). Since 12/20 three plain kinds of reply are answered on their own too
+// (services/cadenceAutoReply.js: a request for a time, "what are you about?", their
+// own time taken). Every other reply gets a held draft (services/cadenceTriage.js),
+// and cron/heldDraftAlert.js nudges Vincent about any left unsent. CADENCE_REPLY_TEST_TO sends the confirm to
 // that address instead of the lead (testing), and makes no GHL task.
 
 /** Send one email in the lead's thread now. Returns the message id, or null in test mode. */
@@ -1404,8 +1406,17 @@ async function followThrough(lead, channel, text, booking, replyId) {
     if (typeof asked === 'string') return asked;
     if (asked && asked.failed) failed = `⚠️ The "which time" note failed (${esc(asked.failed)}), so here's a draft instead.`;
   }
+  // A plain ask for a time, "what are you about?", or their own time taken goes out on its
+  // own with open times (Vincent, 12/20); anything else becomes a held draft below.
+  let skipped = '';
+  if (!(booking && booking.which && booking.which.length)) {
+    const auto = await require('./cadenceAutoReply').tryAuto(lead, channel, text, booking, replyId);
+    if (auto && auto.line) return [failed, auto.line].filter(Boolean).join('\n');
+    if (auto && auto.failed) failed = `⚠️ The answer to them didn't go out (${esc(auto.failed)}), so here's a draft instead.`;
+    else if (auto && auto.held) skipped = `ℹ️ ${esc(auto.held)}.`;
+  }
   const t = await require('./cadenceTriage').handle(lead, channel, text, { replyId, proposed: booking && booking.proposed, moveTo: booking && booking.move_to });
-  return [failed, t ? t.line : ''].filter(Boolean).join('\n');
+  return [failed, skipped, t ? t.line : ''].filter(Boolean).join('\n');
 }
 
 /** After an auto-move: the short "moved" note to the lead. Returns a line for the card. */
@@ -1895,7 +1906,7 @@ function touchesSoFar(lead) {
         const st = copy.stepById(t.step);
         const d = (lead.steps_done || {})[t.step] || {};
         const failed = rc.FAILED_STATUSES.includes(d.delivery);
-        return (st ? st.label : t.step === 'confirm' ? 'Booking confirm' : t.step === 'which' ? 'Asked which time' : String(t.step || 'Sent')).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
+        return (st ? st.label : t.step === 'confirm' ? 'Booking confirm' : t.step === 'which' ? 'Asked which time' : t.step === 'reply' ? 'Reply sent' : String(t.step || 'Sent')).replace(/ \(.*\)$/, '') + (failed ? ' (failed)' : '');
       }
       if (t.kind === 'reply') return t.channel === 'sms' && rc.isStop(t.text) ? 'Texted STOP' : `Replied (${t.channel === 'sms' ? 'text' : 'email'})`;
       if (t.kind === 'call') return 'Call';

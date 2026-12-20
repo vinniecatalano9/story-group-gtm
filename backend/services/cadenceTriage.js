@@ -1,8 +1,9 @@
 // services/cadenceTriage.js: hold-and-alert for ad lead replies (Vincent, 12/6).
 //
-// The cadence never answers a reply on its own except a clean yes to a time
-// (autoBook.js books it and cadence.js sends the confirm). Every other reply
-// is read here and Vincent gets a ready draft to approve:
+// The cadence answers three plain kinds of reply on its own (12/20, cadenceAutoReply.js:
+// a request for a time, "what are you about?", and a time of their own that got
+// taken) plus a clean yes to a time (autoBook.js books it and cadence.js sends the
+// confirm). Every other reply is read here and Vincent gets a ready draft to approve:
 //   - Claude sorts the reply (pricing, reschedule, defer, not interested,
 //     question, info about their business, a time of their own, other) and
 //     writes a short draft in Vincent's voice. It never writes a price.
