@@ -23,6 +23,11 @@ Reads JSON on stdin, one of:
       -> {"ok": true, "messages": [{to: [...], subject, date, files: [...]}]}
       Headers and attachment names of everything in Sent Mail since that day,
       for the daily sales report (services/dailyReport.js). No bodies.
+  {"op": "last_sent", "to": "a@x.com", "since": "2026-11-20"}
+      -> {"ok": true, "message": {to, subject, date, body} | null}
+      The newest note in Sent Mail to that one address since that day, with its text
+      (quoted thread dropped). Hand-written notes count: the cadence timeline never
+      sees them. Used by services/cadenceAutoReply.js to answer a bare "Ok".
 Same root-only login file as gmail_draft.py.
 """
 import email, imaplib, json, re, sys
@@ -233,6 +238,35 @@ def sent(req):
     return {"ok": True, "messages": out}
 
 
+def last_sent(req):
+    to = str(req["to"]).strip().lower()
+    if not re.fullmatch(r"[a-z0-9._%+'\-]+@[a-z0-9.\-]+", to):
+        return {"ok": False, "error": "bad address"}
+    m = connect()
+    m.select('"[Gmail]/Sent Mail"', readonly=True)
+    day = datetime.strptime(req["since"], "%Y-%m-%d").strftime("%d-%b-%Y")
+    typ, data = m.search(None, f'(SINCE {day} TO "{to}")')
+    ids = data[0].split()[-6:]  # the newest few; the newest by Date wins
+    best = None
+    for i in ids:
+        typ, got = m.fetch(i, "(BODY.PEEK[])")
+        if not got or not isinstance(got[0], tuple):
+            continue
+        msg = email.message_from_bytes(got[0][1])
+        try:
+            when = parsedate_to_datetime(msg.get("Date"))
+        except Exception:
+            continue
+        if best is None or when > best[0]:
+            best = (when, msg)
+    m.logout()
+    if not best:
+        return {"ok": True, "message": None}
+    when, msg = best
+    tos = [a.lower() for _, a in getaddresses(msg.get_all("To", []) + msg.get_all("Cc", [])) if "@" in a]
+    return {"ok": True, "message": {"to": tos, "subject": hdr(msg.get("Subject")), "date": when.isoformat(), "body": text_of(msg)}}
+
+
 def signature(req):
     m = connect()
     m.select('"[Gmail]/Sent Mail"', readonly=True)
@@ -266,7 +300,7 @@ def signature(req):
 if __name__ == "__main__":
     try:
         req = json.load(sys.stdin)
-        print(json.dumps({"replies": replies, "bounces": bounces, "new_leads": new_leads, "signature": signature, "sent": sent}[req["op"]](req)))
+        print(json.dumps({"replies": replies, "bounces": bounces, "new_leads": new_leads, "signature": signature, "sent": sent, "last_sent": last_sent}[req["op"]](req)))
     except Exception as e:
         print(json.dumps({"ok": False, "error": str(e)[:300]}))
         sys.exit(1)

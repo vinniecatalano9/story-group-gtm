@@ -56,12 +56,14 @@ stub('services/db.js', { db, addLog: async () => {} });
 // ── Fake Gmail: cadence.js shells out to gmail_inbox.py through child_process ─
 let inbox = [];      // replies the next checkReplies() will find
 let sentMail = [];   // Gmail Sent Mail (hand-sent answers)
+let sentFail = false; // Sent Mail can't be read
 cp.execFile = (cmd, args, opts, cb) => ({
   stdin: {
     end: s => {
       const req = JSON.parse(s);
       const out = req.op === 'replies' ? { ok: true, messages: inbox } : req.op === 'bounces' ? { ok: true, bounces: [] }
-        : req.op === 'sent' ? { ok: true, messages: sentMail } : req.op === 'signature' ? { ok: true, html: '' } : { ok: false, error: `op ${req.op}` };
+        : req.op === 'sent' ? (sentFail ? { ok: false, error: 'imap down' } : { ok: true, messages: sentMail })
+        : req.op === 'last_sent' ? (sentFail ? { ok: false, error: 'imap down' } : { ok: true, message: sentMail.filter(m => m.body && (m.to || []).includes(req.to)).sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null }) : req.op === 'signature' ? { ok: true, html: '' } : { ok: false, error: `op ${req.op}` };
       setImmediate(() => cb(null, JSON.stringify(out)));
     },
   },
@@ -135,7 +137,7 @@ const ok = (c, m) => { console.log(`${c ? 'PASS' : 'FAIL'} ${m}`); if (!c) fail+
 const ET = 'America/New_York', CT = 'America/Chicago';
 const now = new Date();
 const reset = () => { for (const k of Object.keys(sent)) sent[k] = []; for (const k of Object.keys(calls)) calls[k] = 0; mailFail = false; };
-const wipe = () => { for (const k of Object.keys(store)) store[k].clear(); events = []; inbox = []; sentMail = []; calendarDown = false; labelAnswers = {}; ownAnswers = {}; triageCategory = 'other'; };
+const wipe = () => { for (const k of Object.keys(store)) store[k].clear(); events = []; inbox = []; sentMail = []; sentFail = false; calendarDown = false; labelAnswers = {}; ownAnswers = {}; triageCategory = 'other'; };
 const SEND_TIMES = { kind: 'send_times', only_ask: true, emotional: false, sure: true, why: 'wants a call, asks for times' };
 const dash = /[–—]| - /;
 
@@ -289,6 +291,99 @@ const SHANNON = 'I can do Monday at 12 noon';
   labelAnswers = { 'send me a time': SEND_TIMES };
   await cadence.onLaterReply(await cadence.getLead('b@x.com'), 'email', 'send me a time', new Date(), '<b1@x>');
   ok(sent.email.length === 0 && heldDrafts() === 1, 'call already booked: held (the invite needs a person)');
+
+  // ═══ 2b. A bare yes (Judy's "Ok", 12/20) ══════════════════════════════════
+  console.log('\n── A bare yes: ask which time ──');
+  const JE = 'learn@pathwaytowealth.org';
+  const d1 = day2, d2 = z.weekdayOnOrAfter(z.addDays(day2, 1));
+  const tue = z.instant(CT, d1.y, d1.m, d1.d, 10, 0), wed = z.instant(CT, d2.y, d2.m, d2.d, 14, 0);
+  const dowName = t => z.DOW[z.parts(t, CT).dow];
+  const hand = (body, ageH = 5) => ({ to: [JE], subject: 'Re: Your Story Group request', date: new Date(now - ageH * 36e5).toISOString(), body });
+  const OFFER = `Hey Judy,\n\nGood question. Story Group helps business owners grow.\n\nA quick 15 minute call is the easiest way to see if any of that fits. Does ${dowName(tue)} at 10:00am or ${dowName(wed)} at 2:00pm CT work?\n\nBest,\nVincent`;
+  const OK = 'Ok\n\nGet Outlook for iOS<https://aka.ms/o0ukef>\n________________________________';
+  const judyReply = async text => cadence.onLaterReply(await cadence.getLead(JE), 'email', text, new Date(), '<d2@x>');
+  const heldFor = re => sent.email.length === 0 && heldDrafts() === 1 && sent.pings.some(p => re.test(p));
+
+  // The real case: his hand-written note (not on any timeline) offered two times; she said Ok.
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT }); sentMail = [hand(OFFER)];
+  await judyReply(OK);
+  const clar = sent.email[0];
+  ok(sent.email.length === 1 && heldDrafts() === 0 && calls.label === 0, 'Judy "Ok": answered, no held draft, and no model was asked (code decided)');
+  ok(clar && /^Hey Judy,\n\nGreat\. Which is better for you, [A-Za-z ]+ at 10:00am or [A-Za-z ]+ at 2:00pm CT\?\n\nBest,\nVincent$/.test(clar.text), `asks which of the two times HE offered\n${clar && clar.text}`);
+  ok(JSON.stringify(holdsOf(JE)) === JSON.stringify([tue.getTime(), wed.getTime()]), 'those two times are held for her');
+  const jl = await cadence.getLead(JE);
+  ok(jl.auto_reply_kind === 'clarify' && jl.timeline.some(e => e.kind === 'note' && /said yes with no time/.test(e.text)), 'logged as "said yes with no time"');
+  ok(clar && !dash.test(clar.text) && !/sorry|apolog|bot|automat/i.test(clar.text), 'no dashes, no apology, nothing that says automated');
+  console.log('\nSAMPLE (Judy, 12/20 "Ok" to his hand-written note):\n' + (clar && clar.text) + '\n');
+  reset();
+  await judyReply('Yes');
+  ok(sent.email.length === 0 && heldDrafts() === 1, 'a second yes straight after: held (24 hour lock)');
+
+  // One of the two times got booked meanwhile: ask with fresh times instead.
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT }); sentMail = [hand(OFFER)];
+  events = [{ start: wed, end: new Date(wed.getTime() + 30 * 6e4) }];
+  await judyReply('Sounds good, thanks!');
+  const fh = holdsOf(JE);
+  ok(sent.email.length === 1 && /Which is better for you/.test(sent.email[0].text) && fh.length === 2 && !fh.includes(wed.getTime()) && fh.every(t => !isEarlyCT(t)), 'one of his times is taken: asks with two fresh open times');
+
+  // His times already passed (Judy on 12/9: the Thursday times, 11 days on): fresh times too.
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT });
+  sentMail = [hand("Hey Judy,\n\nLooks like we missed each other this morning, happens. I've got Thursday at 1:30pm or 3:00pm CT. Which works?\n\nBest,\nVincent", 11 * 24)];
+  await judyReply('Ok');
+  ok(sent.email.length === 1 && /Great\. Which is better for you, .* CT\?/.test(sent.email[0].text) && holdsOf(JE).length === 2 && holdsOf(JE).every(t => t > Date.now()), 'his times already passed: fresh open times, all in the future');
+
+  // Already asked which time inside 7 days: a second yes is his.
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT, auto_reply_kind: 'clarify', auto_reply_at: new Date(now - 3 * 864e5) }); sentMail = [hand(OFFER)];
+  await judyReply('Sounds good');
+  ok(heldFor(/already asked which time/), 'already asked which time 3 days ago: held, the card says why');
+
+  // Things that must stay his.
+  const stays = async (label, body, reply, re) => {
+    wipe(); reset();
+    addLead(JE, 'Judy', { tz: CT }); sentMail = body === null ? [] : [hand(body.text || body, body.age || 5)];
+    if (body && body.fail) sentFail = true;
+    await judyReply(reply);
+    ok(heldFor(re), label);
+  };
+  await stays('Gmail Sent Mail unreadable: held, no guessing', { text: OFFER, fail: true }, 'Yeap', /could not read the last note/);
+  await stays('no note from us on file: held', null, 'Ok', /no note from us/);
+  await stays('he wrote to her after her reply: held', { text: OFFER, age: -5 }, 'Ok', /wrote to them after this reply/);
+  await stays('a yes to a reminder ("Still good?"): held', 'Hey Judy, talking at 9:00am CT. Still good?\n\nBest,\nVincent', 'Yeap', /reminder/);
+  await stays('a yes to a confirm: held', "Hey Judy,\n\nPerfect, you're all set for Wednesday, December 9 at 9:00am CT. The calendar invite is in your inbox.\n\nBest,\nVincent", 'Ok', /reminder or a confirm/);
+  await stays('a yes to a note with one time: held (that is a booking, his call)', 'Hey Judy,\n\nDoes Tuesday at 10:00am CT work?\n\nBest,\nVincent', 'Ok', /did not offer two times/);
+  await stays('a yes to a note with no times: held', "Hey Judy,\n\nGot it, Friday's out. I'll reach back out next week to find a time that works.\n\nBest,\nVincent", 'Ok', /did not offer two times/);
+  await stays('a yes to "today or tomorrow" times: held (cannot be read for sure)', 'Hey Judy,\n\nDoes tomorrow at 10:00am or 2:00pm CT work?\n\nBest,\nVincent', 'Ok', /did not offer two times/);
+
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT }); sentMail = [hand(OFFER)];
+  await judyReply('Ok but Thursday does not work for me');
+  ok(sent.email.length === 0 && heldDrafts() === 1 && calls.label === 1, 'a yes with a but is not a bare yes: normal label path, held');
+  reset();
+  await judyReply('Ok, what does it cost?');
+  ok(sent.email.length === 0, 'a yes with a price question: never answered on its own');
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT }); sentMail = [hand(OFFER)];
+  await cadence.onLaterReply(await cadence.getLead(JE), 'sms', 'Ok', new Date());
+  ok(sent.sms.length === 0 && sent.email.length === 0 && sent.pings.some(p => /Held for you/.test(p)), 'a bare yes by text: held (a text he sent by hand cannot be seen)');
+  wipe(); reset();
+  addLead(JE, 'Judy', { tz: CT, state: 'meeting', track: 'meeting', meeting_at: new Date(now.getTime() + 2 * 864e5), meeting_label: 'a call' }); sentMail = [hand(OFFER)];
+  await judyReply('Ok');
+  ok(sent.email.length === 0, 'a yes with a call already booked: not answered this way');
+
+  // The readers.
+  ok(['Ok', 'Yeap', 'yes', 'Yes please', 'Sounds good, thanks!', 'that works for me', 'Perfect.', 'sure'].every(auto.isBareAgree), 'bare yes words are recognised');
+  ok(['Thanks', 'thank you', 'Ok but not Thursday', 'Sure, what does it cost', 'Ok Monday works', 'maybe', 'Not ok', 'What are you about?', '', 'ok '.repeat(9)].every(t => !auto.isBareAgree(t)), 'anything else is not a bare yes');
+  const at = (tz, y, m, d, h, min = 0) => z.instant(tz, y, m, d, h, min).getTime();
+  const po = (b, sentISO, tz = CT) => (auto.parseOffered(b, new Date(sentISO), tz) || []).map(t => t.getTime());
+  ok(JSON.stringify(po('Hey Judy,\n\nA quick call helps. Does Tuesday at 10:00am or Wednesday at 2:00pm CT work?\n\nBest,\nVincent', '2026-12-20T20:49:37Z')) === JSON.stringify([at(CT, 2026, 12, 22, 10), at(CT, 2026, 12, 23, 14)]), 'reads "Tuesday at 10:00am or Wednesday at 2:00pm CT" sent on a Sunday');
+  ok(JSON.stringify(po('Does Friday at 9:00am or 11:30am PT work?', '2026-12-14T17:50:00Z')) === JSON.stringify([at('America/Los_Angeles', 2026, 12, 18, 9), at('America/Los_Angeles', 2026, 12, 18, 11, 30)]), 'a day covers the clocks after it, and PT is read as Pacific');
+  ok(JSON.stringify(po("I've got Thursday at 1:30pm or 3:00pm CT. Which works?", '2026-12-09T18:47:00Z')) === JSON.stringify([at(CT, 2026, 12, 10, 13, 30), at(CT, 2026, 12, 10, 15)]), 'reads "Thursday at 1:30pm or 3:00pm CT. Which works?"');
+  ok(po('Does Tuesday at 10:00am or 2:00pm CT work?', '2026-12-22T14:00:00Z')[0] === at(CT, 2026, 12, 22, 10) && po('Does Tuesday at 10:00am or 2:00pm CT work?', '2026-12-22T21:00:00Z')[0] === at(CT, 2026, 12, 29, 10), 'same weekday: today if the clock is still ahead of the send, else next week');
+  ok(['Does tomorrow at 2:00pm or 3:00pm CT work?', 'Does 10:00am or 2:00pm CT work?', 'Does Tuesday at 10:00am CT work?', 'Tuesday at 9am or 10am or 11am or 1pm?', 'Talking Tuesday at 10:00am or 2:00pm CT.', 'Does Tuesday at 13:00pm or 2:00pm work?'].every(b => po(b, '2026-12-20T20:49:37Z').length === 0), 'anything it cannot read for certain gives nothing (tomorrow, no day, one time, four times, no question)');
 
   // ═══ 3. Their own time ════════════════════════════════════════════════════
   console.log('\n── A time of their own ──');

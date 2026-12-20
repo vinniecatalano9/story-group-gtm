@@ -11,6 +11,16 @@
 //   own time taken  they named a time of their own and autoBook found it busy:
 //                   plainly say it got booked and offer the nearest open times
 //                   after it. (A free time is booked by autoBook, not here.)
+//   clarify         a bare "Ok" / "Yeap" / "sounds good" with no time in it, after
+//                   we offered times: ask which one works (Vincent, 12/20: Judy said
+//                   "Ok" to "Tuesday at 10:00am or Wednesday at 2:00pm CT").
+//                   Code decides this one with no model: every word of the reply
+//                   must be an agreement word, and the newest note Vincent sent them
+//                   (read from Gmail Sent Mail, so his hand-written ones count) must
+//                   have offered two or three times and asked. Those times are asked
+//                   back when still open; else two fresh ones. A reminder, a note
+//                   with no readable times, a note written after their reply, or a
+//                   second yes within 7 days stays Vincent's.
 // Everything else still becomes a held draft (cadenceTriage.js): pricing,
 // objections, complaints, opt-outs, a later date, anything long, unclear or
 // upset, and any reply with a link or a second question.
@@ -80,6 +90,102 @@ function hardBlock(text) {
   return null;
 }
 
+// ── A bare yes: code decides, no model ───────────────────────────────────────
+
+// Every word has to be one of these, and at least one has to be a real yes.
+const YES_WORDS = new Set('ok okay k kk yes yep yea yeah yeap yup ya sure good great perfect fine works work sounds cool awesome alright absolutely definitely certainly'.split(' '));
+const FILLER_WORDS = new Set('sounds sound for me that thats it is looks all right thanks thank you will do please lets let us go ahead i im am in down happy to'.split(' '));
+
+/** "Ok", "Yeap", "Sounds good, thanks!": nothing in it but agreement. */
+function isBareAgree(text) {
+  const words = clean(text).toLowerCase().replace(/['’]/g, '').replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length >= 1 && words.length <= 8 && words.every(w => YES_WORDS.has(w) || FILLER_WORDS.has(w)) && words.some(w => YES_WORDS.has(w));
+}
+
+const CLARIFY_ONCE_DAYS = 7;       // asked which time; a second bare yes inside this is Vincent's
+const CLARIFY_MAX_AGE_DAYS = 30;   // the note they said yes to can't be older than this
+const REMINDER = /still good|you'?re all set|talking at|see you (then|on)|calendar invite|google meet/i;
+const ZONES = { ET: 'America/New_York', EST: 'America/New_York', EDT: 'America/New_York', CT: 'America/Chicago', CST: 'America/Chicago', CDT: 'America/Chicago', MT: 'America/Denver', MST: 'America/Denver', MDT: 'America/Denver', PT: 'America/Los_Angeles', PST: 'America/Los_Angeles', PDT: 'America/Los_Angeles' };
+const DAY_RE = /\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\b/gi;
+const CLOCK_RE = /\b(\d{1,2})(?::(\d{2}))?\s?([ap])m\b/gi;
+const dowOf = w => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(String(w).slice(0, 3).toLowerCase());
+
+/**
+ * The times a note of ours offered ("Does Tuesday at 10:00am or Wednesday at 2:00pm CT work?"), as dates,
+ * resolved from the day the note was sent. Reads only the sentence that holds two or three clock times, in a note that asks something; a day
+ * covers the clocks after it until the next day ("Friday at 9:00am or 11:30am PT"). null when it can't be read
+ * with certainty (today or tomorrow, a time with no day, one time, four or more).
+ */
+function parseOffered(body, sentAt, defaultTz) {
+  const text = String(body || '').split(/\n+/).join(' ');
+  // "Does Tuesday at 10:00am or Wednesday at 2:00pm CT work?" or "I've got Thursday at 1:30pm or 3:00pm CT. Which works?"
+  const q = /\?/.test(text) ? text.split(/(?<=[.?!])\s+/).find(x => (x.match(CLOCK_RE) || []).length >= 2) : null;
+  if (!q || /\b(today|tomorrow|tonight)\b/i.test(q)) return null;
+  const zoneWord = (q.match(/\b(ET|EST|EDT|CT|CST|CDT|MT|MST|MDT|PT|PST|PDT)\b/) || [])[1];
+  const tz = zoneWord ? ZONES[zoneWord] : defaultTz;
+  const tokens = [];
+  for (const m of q.matchAll(DAY_RE)) tokens.push({ i: m.index, day: dowOf(m[1]) });
+  for (const m of q.matchAll(CLOCK_RE)) {
+    let h = +m[1] % 12; const min = +(m[2] || 0);
+    if (+m[1] < 1 || +m[1] > 12 || min > 59) return null;
+    if (m[3].toLowerCase() === 'p') h += 12;
+    tokens.push({ i: m.index, h, min });
+  }
+  tokens.sort((x, y) => x.i - y.i);
+  const clocks = tokens.filter(t => t.h !== undefined);
+  if (clocks.length < 2 || clocks.length > 3) return null;
+  const base = z.parts(sentAt, tz);
+  let day = null;
+  const out = [];
+  for (const t of tokens) {
+    if (t.h === undefined) { day = t.day; continue; }
+    if (day === null) return null;
+    let delta = (day - base.dow + 7) % 7;
+    if (delta === 0 && t.h * 60 + t.min <= base.h * 60 + base.min) delta = 7; // that clock already passed on the day it was sent
+    const d = z.addDays({ y: base.y, m: base.m, d: base.d }, delta);
+    out.push(z.instant(tz, d.y, d.m, d.d, t.h, t.min));
+  }
+  return out.sort((x, y) => x - y);
+}
+
+/**
+ * Can a bare yes be answered with "which time?", and with which times. Reads the newest note Vincent sent them in
+ * Gmail Sent Mail (his own hand-written ones too, which the timeline never sees; Judy 12/20 said "Ok" to one).
+ * Returns { held: reason }, or { offered: [dates] | null }: the times that note offered when they can still be
+ * booked, else null (fresh open times are used).
+ */
+async function clarifyPlan(cadence, fresh, now = new Date()) {
+  const asked = toDate(fresh.auto_reply_at);
+  if (fresh.auto_reply_kind === 'clarify' && asked && now - asked < CLARIFY_ONCE_DAYS * 864e5) return { held: 'already asked which time, so a second yes is yours' };
+  const since = new Date(now.getTime() - CLARIFY_MAX_AGE_DAYS * 864e5).toISOString().slice(0, 10);
+  const r = await cadence.gmailInbox({ op: 'last_sent', to: fresh.email, since }).catch(() => null);
+  if (!r || r.ok !== true) return { held: 'could not read the last note you sent them in Gmail' };
+  const msg = r.message;
+  if (!msg || !msg.body) return { held: `no note from us to them in the last ${CLARIFY_MAX_AGE_DAYS} days` };
+  const sentAt = new Date(msg.date);
+  if (isNaN(sentAt)) return { held: 'could not tell when our last note went out' };
+  const repliedAt = toDate(fresh.replied_at);
+  if (repliedAt && sentAt > repliedAt) return { held: 'you wrote to them after this reply, so it is yours' };
+  if (REMINDER.test(msg.body)) return { held: 'their yes answers a reminder or a confirm, not an offer of times' };
+  const pair = parseOffered(msg.body, sentAt, z.leadTz(fresh));
+  if (!pair) return { held: 'our last note did not offer two times that can be read' };
+  return { offered: pair.every(t => t.getTime() >= now.getTime() + 60 * 6e4) ? pair : null };
+}
+
+/** The times they were offered, if every one is still open and promised to no one else; else null. */
+async function stillOpen(times, lead) {
+  const key = holdKey(lead.email);
+  const ts = times.map(toDate).sort((a, b) => a - b);
+  try {
+    const { busy, unreadable } = await slots.calendarBusy(ts[0], new Date(ts[ts.length - 1].getTime() + SLOT_MIN * 6e4));
+    if (unreadable && unreadable.length) return null;
+    const holds = await slots.activeHolds();
+    const taken = (list, t) => list.some(b => t < b.end && new Date(t.getTime() + SLOT_MIN * 6e4) > b.start);
+    if (ts.some(t => taken(busy, t) || taken(holds.filter(h => h.key !== key), t))) return null;
+    return ts;
+  } catch { return null; }
+}
+
 // ── Claude only labels ───────────────────────────────────────────────────────
 
 const KINDS = ['send_times', 'who_are_you', 'own_time_only', 'hold'];
@@ -147,6 +253,11 @@ function composeTimes(lead, times, channel = 'email', now = new Date()) {
 function composeWho(lead, times, channel = 'email', now = new Date()) {
   return frame(lead, `${ELEVATOR_PITCH}\n\nHappy to walk you through it on a call. Does ${whenPhrase(times, lead, now)} work?`, channel);
 }
+/** A yes with no time in it, and the times we offered are gone: ask which one, with fresh times. */
+function composeClarify(lead, times, channel = 'email', now = new Date()) {
+  const when = whenPhrase(times, lead, now);
+  return frame(lead, times.length > 1 ? `Great. Which is better for you, ${when}?` : `Great. Does ${when} work for you?`, channel);
+}
 /** Their own time is taken: say so plainly, then the nearest open times after it. */
 function composeTaken(lead, wanted, times, channel = 'email', now = new Date()) {
   const tz = z.leadTz(lead);
@@ -200,10 +311,22 @@ async function tryAuto(lead, channel, text, booking, replyId = null, { now = new
     const blocked = hardBlock(text);
     if (blocked) return { held: `not answered on its own: ${blocked}` };
 
-    const lastSent = ((fresh.timeline || []).filter(e => e.kind === 'sent').pop() || {}).text || '';
+    const lastEntry = (fresh.timeline || []).filter(e => e.kind === 'sent').pop() || {};
+    const lastSent = lastEntry.text || '';
     const tz = z.leadTz(fresh);
     const named = namedAt ? `${slots.dayLabel(namedAt, now, tz)} at ${z.clock(namedAt, tz)} ${z.zoneName(tz)}` : null;
-    const label = await labelReply(fresh, text, { now, lastSent, namedTime: named });
+    let label;
+    let offered = null;
+    if (!namedAt && channel === 'email' && isBareAgree(text)) {
+      // A bare yes by email: code alone decides (no model). It answers the note we sent last, which Gmail knows.
+      // (Not by text: a text he sent by hand from his phone can't be seen here.)
+      const plan = await clarifyPlan(cadence, fresh, now);
+      if (plan.held) return { held: `not answered on its own: ${plan.held}` };
+      offered = plan.offered;
+      label = { kind: 'clarify', only_ask: true, emotional: false, sure: true };
+    } else {
+      label = await labelReply(fresh, text, { now, lastSent, namedTime: named });
+    }
     if (!label) return { held: 'could not read the reply' };
     if (label.kind === 'hold') return { held: `not answered on its own: ${label.why || 'needs you'}` };
     if (!label.only_ask || label.emotional || !label.sure) return { held: `not answered on its own: ${label.emotional ? 'sounds upset' : label.why || 'not clear enough'}` };
@@ -219,13 +342,16 @@ async function tryAuto(lead, channel, text, booking, replyId = null, { now = new
       return { held: 'texting is off for this lead' };
     }
 
-    const times = await planTimes(fresh, { notBefore: namedAt });
+    // A bare yes: ask which of the times they were just offered, when those are still open; else fresh ones.
+    const times = (offered && await stillOpen(offered, fresh)) || await planTimes(fresh, { notBefore: namedAt });
     if (!times) return { held: 'no open time to offer (or the calendar could not be read)' };
 
     const body = label.kind === 'who_are_you' ? composeWho(fresh, times, channel, now)
       : label.kind === 'own_time_only' ? composeTaken(fresh, namedAt, times, channel, now)
+      : label.kind === 'clarify' ? composeClarify(fresh, times, channel, now)
       : composeTimes(fresh, times, channel, now);
-    const what = label.kind === 'who_are_you' ? 'asked who we are' : label.kind === 'own_time_only' ? 'their time was taken' : 'asked for a time';
+    const what = label.kind === 'who_are_you' ? 'asked who we are' : label.kind === 'own_time_only' ? 'their time was taken'
+      : label.kind === 'clarify' ? 'said yes with no time' : 'asked for a time';
 
     const testTo = channel === 'sms' ? process.env.CADENCE_REPLY_TEST_SMS : process.env.CADENCE_REPLY_TEST_TO;
     if (!testTo) await slots.holdOffer(null, { key: holdKey(fresh.email), name: cadence.fullName(fresh), only: times });
@@ -249,4 +375,4 @@ async function tryAuto(lead, channel, text, booking, replyId = null, { now = new
   }
 }
 
-module.exports = { tryAuto, hardBlock, clean, labelReply, composeTimes, composeWho, composeTaken, whenPhrase, planTimes, on, KINDS, MAX_CHARS };
+module.exports = { tryAuto, hardBlock, clean, labelReply, isBareAgree, parseOffered, clarifyPlan, composeTimes, composeWho, composeTaken, composeClarify, whenPhrase, planTimes, on, KINDS, MAX_CHARS };
