@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="color-scheme" content="dark" />
+<title>Story Group | Business Audit &amp; Growth Readiness Assessment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* Tokens and base styles from /strategy-scorecard/, with the brand pink (#FF2251) and the real logo file. */
+  :root {
+    --navy: #00193B; --deep: #000F26; --pink: #FF2251; --pink-soft: rgba(255,34,81,.12);
+    --text: #E8ECF1; --muted: #8A99B0; --card: #0D1F3C; --card2: #0A1830; --line: #2A3F5F;
+    --gold: #F5B83D; --gold-soft: rgba(245,184,61,.07);
+    --serif: 'Playfair Display', Georgia, serif; --sans: 'Montserrat', Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--navy); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { min-height: 100vh; background: radial-gradient(1200px 600px at 50% -200px, #0B2A57 0%, var(--navy) 60%); }
+  a { color: inherit; }
+  button, select, textarea, input { font: inherit; color: inherit; }
+  .topbar { height: 6px; background: var(--pink); }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(0,25,59,.94); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(42,63,95,.6); }
+  .hdr { max-width: 720px; margin: 0 auto; padding: 14px 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .logo { display: block; line-height: 0; }
+  .logo img { display: block; height: 26px; width: auto; }
+  .hdr-r { display: flex; align-items: center; gap: 14px; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+  .tag.int { color: var(--gold); }
+  .hdr-reset { padding: 7px 14px; border-radius: 999px; font-size: 12.5px; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px 16px 48px; }
+
+  /* Sticky score bar (second row of the header) */
+  .scorebar { max-width: 720px; margin: 0 auto; padding: 0 16px 10px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
+  .sb-l { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .sb-k { font-size: 11px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .sb-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sb-v.none { font-size: 15px; font-weight: 600; color: var(--muted); }
+  #sbNext { padding: 0; font-size: 12.5px; color: var(--pink); white-space: nowrap; }
+  .sb-p { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+  .sb-p .prog { flex: 1; margin: 0; }
+  .sb-p span { font-size: 12.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .repbar { display: flex; gap: 12px; padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(245,184,61,.45); background: var(--gold-soft); color: var(--gold); font-size: 13.5px; line-height: 1.45; margin-bottom: 14px; }
+  .repbar b { color: var(--gold); }
+  .hero { padding: 6px 0 18px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--pink); }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 6.5vw, 44px); line-height: 1.08; margin: 10px 0 12px; }
+  h1 em { color: var(--pink); }
+  .hero p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; max-width: 560px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); scroll-margin-top: 130px; }
+  .card + .card { margin-top: 18px; }
+  @media (min-width: 640px) { .card { padding: 30px; } }
+  .sec { display: flex; align-items: baseline; gap: 14px; }
+  .snum { font-family: var(--serif); font-style: italic; font-size: 40px; line-height: 1; color: var(--pink); opacity: .9; }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(23px, 5vw, 28px); line-height: 1.15; margin: 0; }
+  .sub { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin: 10px 0 0; }
+  .k2 { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin: 24px 0 2px; }
+  .prog { margin-top: 10px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--pink); transition: width .45s ease; }
+  .link { background: none; border: 0; padding: 8px 0; color: var(--muted); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover { color: var(--text); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--pink); border-radius: 10px; padding: 14px 22px; font-size: 15px; font-weight: 700;
+    background: var(--pink); color: #fff; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s, opacity .15s; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(.99); }
+  .btn[disabled] { opacity: .55; cursor: wait; }
+  .btn.blocked { opacity: .5; }
+  .btn.ghost { background: transparent; border-color: var(--line); color: var(--text); }
+  .btn.ghost:hover { border-color: var(--muted); filter: none; }
+  .btn.sm { padding: 10px 14px; font-size: 13.5px; }
+
+  /* Fields */
+  .fields { display: grid; gap: 12px; margin-top: 18px; }
+  @media (min-width: 560px) { .fields { grid-template-columns: 1fr 1fr; } }
+  .fields .wide { grid-column: 1 / -1; }
+  label.f { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); align-content: start; }
+  label.f span em { font-style: normal; font-weight: 400; }
+  input[type=text], input[type=email], input[type=url], input[type=date], textarea, select { width: 100%; padding: 12px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2);
+    color: var(--text); font-size: 15px; }
+  input[type=date] { color-scheme: dark; min-height: 47px; }
+  textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
+  select { cursor: pointer; }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--pink); }
+  input[readonly] { background: transparent; border-style: dashed; font-weight: 700; font-variant-numeric: tabular-nums; }
+  ::placeholder { color: #5D6F8C; }
+
+  /* Scale legend and the 15 areas */
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .legend span { padding: 6px 11px; border: 1px solid var(--line); border-radius: 999px; background: var(--card2); font-size: 12.5px; color: var(--text); }
+  .legend b { color: var(--pink); margin-right: 5px; }
+  .legend .na b { color: var(--muted); }
+  .areas { display: grid; gap: 14px; margin-top: 20px; }
+  .area { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); scroll-margin-top: 130px; transition: border-color .2s, box-shadow .2s; }
+  .area.set { border-color: rgba(255,34,81,.35); }
+  .area.miss { border-color: var(--pink); box-shadow: 0 0 0 1px var(--pink) inset; }
+  .a-head { display: flex; align-items: baseline; gap: 10px; }
+  .a-num { font-family: var(--serif); font-style: italic; font-size: 20px; color: var(--pink); }
+  .a-head h3 { margin: 0; flex: 1; min-width: 0; font-size: 16.5px; font-weight: 700; line-height: 1.3; }
+  .a-val { font-size: 12px; font-weight: 700; letter-spacing: .4px; color: var(--pink); white-space: nowrap; }
+  .a-val.na { color: var(--muted); }
+  .a-stmt { margin: 8px 0 0; font-size: 14.5px; line-height: 1.55; }
+  .scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+  .scores legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .sc { position: relative; display: block; min-width: 0; }
+  .sc input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .sc span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 3px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--card); cursor: pointer; text-align: center; transition: border-color .15s, background .15s; -webkit-tap-highlight-color: transparent; }
+  .sc span b { font-size: 17px; line-height: 1; }
+  .sc span small { font-size: 9px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); line-height: 1.2; }
+  .sc:hover span { border-color: var(--muted); }
+  .sc input:checked + span { border-color: var(--pink); background: var(--pink); color: #fff; }
+  .sc input:checked + span small { color: rgba(255,255,255,.88); }
+  .sc.na input:checked + span { background: #34445F; border-color: #5D6F8C; }
+  .sc input:focus-visible + span { outline: 2px solid var(--pink); outline-offset: 2px; }
+  .a-note { margin-top: 12px; }
+  .a-note textarea { min-height: 54px; }
+  .a-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 8px; }
+  .a-foot .link { font-size: 12.5px; padding: 6px 0 0; }
+  .miss-msg { display: none; margin: 8px 0 0; color: #FF8FA8; font-size: 12.5px; font-weight: 600; }
+  .area.miss .miss-msg { display: block; }
+
+  /* Actions */
+  .ready { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+  .ready li { display: flex; gap: 10px; line-height: 1.45; }
+  .ready li::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--pink); }
+  .ready li.okay::before { background: #3DDC97; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+  .ns-status { margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); min-height: 1em; }
+  .ns-status a { color: var(--pink); }
+  .ns-status b { color: var(--text); }
+  .ns-status .bad { color: #FF8FA8; }
+  .ns-status .good, .ns-status .good b { color: #3DDC97; }
+  footer { max-width: 720px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #fff; color: var(--navy); font-weight: 600; font-size: 14px;
+    padding: 11px 16px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); transition: opacity .2s, transform .2s; z-index: 20; max-width: calc(100vw - 32px); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  .toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+  .toast .tbtn { border: 0; background: var(--pink); color: #fff; font-weight: 700; font-size: 13.5px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .prog i { transition: none; } }
+  @media (max-width: 559px) {
+    .hdr { padding: 10px 16px 8px; }
+    .hdr .tag:not(.int) { display: none; }
+    .logo img { height: 22px; }
+    .hdr-r { gap: 8px; }
+    .hdr-reset { padding: 7px 10px; font-size: 12px; }
+    .scorebar { padding-bottom: 8px; }
+    .sb-k { font-size: 10px; letter-spacing: 1.2px; }
+    .sb-v { font-size: 17px; }
+    .sb-p span, #sbNext { font-size: 11.5px; }
+    h1 { font-size: 29px; margin: 8px 0 8px; }
+    .hero p { font-size: 14.5px; }
+    .card { padding: 18px; }
+    .snum { font-size: 32px; }
+    .area { padding: 14px 12px; }
+    .scores { gap: 5px; }
+    .sc span { min-height: 46px; }
+    .sc span small { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar"></div>
+<header>
+  <div class="hdr">
+    <a class="logo" href="https://storygroup.io" target="_blank" rel="noopener"><img src="/brand/sg_logo_light.png" alt="Story Group" width="126" height="26" /></a>
+    <div class="hdr-r">
+      <span class="tag">Business Audit</span>
+      <span class="tag int">Internal</span>
+      <button type="button" class="btn ghost sm hdr-reset" data-reset>Reset</button>
+    </div>
+  </div>
+  <div class="scorebar" aria-live="polite">
+    <div class="sb-l"><span class="sb-k">Growth Readiness</span><span class="sb-v none" id="sbTotal">Not scored</span></div>
+    <button type="button" class="link" id="sbNext">Next open area</button>
+    <div class="sb-p"><div class="prog"><i id="sbProg"></i></div><span id="sbDone">0 of 15 areas done</span></div>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <div class="eyebrow">Onboarding call</div>
+    <h1>Business Audit &amp; <em>Growth Readiness</em> Assessment</h1>
+    <p>Fill this in with the client on the onboarding call. Score each area 1 to 5, or N/A when it doesn't apply to them, and capture what you hear as you go.</p>
+  </section>
+  <div class="repbar" role="note"><span><b>Internal only.</b> Scores, notes and findings are for the Story Group team. Don't share this screen or send this page to the client.</span></div>
+
+  <section class="card" id="s1" aria-labelledby="s1h">
+    <div class="sec"><span class="snum">01</span><h2 id="s1h">Client and assessment information</h2></div>
+    <div class="fields">
+      <label class="f"><span>Client name</span><input type="text" data-field="name" autocomplete="off" /></label>
+      <label class="f"><span>Client email</span><input type="email" data-field="email" autocomplete="off" /></label>
+      <label class="f"><span>Company name</span><input type="text" data-field="company" autocomplete="off" /></label>
+      <label class="f"><span>Website URL</span><input type="text" data-field="website" autocomplete="off" inputmode="url" placeholder="company.com" /></label>
+      <label class="f"><span>Assessment date</span><input type="date" data-field="date" /></label>
+      <label class="f"><span>Assigned representative or strategist</span><select data-field="rep" id="rep"></select></label>
+      <label class="f"><span>Current annual revenue</span><input type="text" data-field="revenue" autocomplete="off" placeholder="e.g. $2.5M" /></label>
+      <label class="f"><span>Desired 12-month revenue</span><input type="text" data-field="target" autocomplete="off" placeholder="e.g. $4M" /></label>
+      <label class="f"><span>Monthly marketing / ad spend</span><input type="text" data-field="spend" autocomplete="off" placeholder="e.g. $15K a month" /></label>
+      <label class="f"><span>Sales team size</span><input type="text" data-field="team" autocomplete="off" placeholder="e.g. 3 reps plus the founder" /></label>
+      <label class="f wide"><span>Top priorities to resolve</span><textarea data-field="priorities" rows="3"></textarea></label>
+      <label class="f wide"><span>GHL contact link <em>(optional, the note lands on it; blank matches by email)</em></span><input type="url" data-field="lead" autocomplete="off" placeholder="Leave blank to match by email, or paste their GHL contact link" /></label>
+    </div>
+  </section>
+
+  <section class="card" id="s2" aria-labelledby="s2h">
+    <div class="sec"><span class="snum">02</span><h2 id="s2h">Assessment scoring</h2></div>
+    <p class="sub">Read each statement to the client and score how true it is today. N/A is left out of the total; it never counts as zero.</p>
+    <div class="legend" id="legend"></div>
+    <div class="areas" id="areas"></div>
+  </section>
+
+  <section class="card" id="s3" aria-labelledby="s3h">
+    <div class="sec"><span class="snum">03</span><h2 id="s3h">Client priorities and audit findings</h2></div>
+    <div class="k2">Client priorities</div>
+    <div class="fields" id="prioFields"></div>
+    <div class="k2">Audit findings</div>
+    <div class="fields" id="findFields"></div>
+    <div class="fields">
+      <label class="f wide"><span>Total Growth Readiness Score <em>(calculated, internal indicator only)</em></span><input type="text" id="totalRO" readonly tabindex="-1" /></label>
+    </div>
+  </section>
+
+  <section class="card" id="s4" aria-labelledby="s4h">
+    <div class="sec"><span class="snum">04</span><h2 id="s4h">Send to the team</h2></div>
+    <p class="sub">The note goes on the client's existing contact in Go High Level, matched by the GHL contact link above, or else their email. It never makes a new contact or opportunity, and earlier audit notes stay.</p>
+    <ul class="ready" id="ready"></ul>
+    <div class="row">
+      <button type="button" class="btn" id="sendGhl">Send to Go High Level</button>
+      <button type="button" class="btn ghost" id="copyNote">Copy CRM note</button>
+    </div>
+    <p class="ns-status" id="nsStatus" role="status"></p>
+    <div class="row"><button type="button" class="link" data-reset>Reset for a new client</button></div>
+  </section>
+</main>
+<footer><span>© Story Group</span><a href="https://storygroup.io" target="_blank" rel="noopener">storygroup.io</a></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:3001' : 'https://gtm-api.srv1364275.hstgr.cloud';
+  const STORE = 'sg-business-audit', REP_KEY = 'sg-scorecard-rep';  // REP_KEY is shared with both scorecards
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+  // Michelle Brown's onboarding brief (12/20/2026). Names and statements word for word.
+  const AREAS = [
+    { id: 'revenue', name: 'Revenue & Growth', text: 'We understand our current revenue, profitability, desired revenue target, and the measurable growth required to reach our next stage.' },
+    { id: 'client', name: 'Ideal Client & Market', text: 'We have clearly identified our ideal clients, understand their buying decisions and our competitive landscape, and have messaging that resonates with the right audience.' },
+    { id: 'brand', name: 'Brand Positioning & Authority', text: 'We have a clearly differentiated brand, consistent messaging, and established credibility and authority within our industry.' },
+    { id: 'media', name: 'Media & Public Relations', text: 'We have a strategic approach to earning relevant media coverage, podcast appearances, speaking opportunities, and other publicity that supports our business objectives.' },
+    { id: 'reputation', name: 'Reputation Management', text: 'We understand how our brand is perceived, monitor reputation risks, and have a plan to protect public trust and address potential issues.' },
+    { id: 'content', name: 'Content & Video Production', text: 'We have a consistent, strategic content and video production process that communicates our value, engages our ideal audience, and supports measurable objectives.' },
+    { id: 'visibility', name: 'Visibility & Discoverability', text: 'Our ideal clients can easily discover us through relevant search, AI search, social media, and the geographic markets we serve.' },
+    { id: 'marketing', name: 'Marketing & Lead Generation', text: 'We have reliable, measurable marketing channels generating sufficient qualified leads and opportunities to support our revenue goals.' },
+    { id: 'website', name: 'Website & Conversion', text: 'Our website and digital assets are designed to convert, and we can measure how visitors become leads, appointments, or customers.' },
+    { id: 'crm', name: 'CRM & Lead Management', text: 'We have a CRM that consistently captures, tracks, manages, and reports on leads from initial inquiry through closed revenue.' },
+    { id: 'automation', name: 'Automation & Follow-Up', text: 'Our leads and clients receive consistent, timely follow-up through workflows, nurturing, reminders, routing, and other systems without relying heavily on manual effort.' },
+    { id: 'sales', name: 'Sales & Conversion', text: 'We have a repeatable sales process and know our conversion rates, pipeline value, sales performance, and where opportunities are won or lost.' },
+    { id: 'tech', name: 'Technology & Integration', text: 'Our website, CRM, sales, marketing, data, and critical technology work together effectively and can support future growth.' },
+    { id: 'ops', name: 'Operations & Scale', text: 'Our people, processes, technology, and operational capacity can support a significant increase in leads, customers, and revenue without creating breakdowns.' },
+    { id: 'data', name: 'Data & Performance', text: 'We can identify what generates leads and revenue, what it costs to acquire customers, what converts, and where performance needs to improve.' },
+  ];
+  // Michelle's Story Group audit scale (same as the scorecards). N/A is left out of the total and the max.
+  const SCALE = ['Not Established', 'In Progress', 'Established', 'Scalable', 'Optimized'];
+  const PRIORITIES = [
+    ['top3', 'What are your top three priorities for this engagement?'],
+    ['outcomes', 'What outcomes do you want to achieve in 30, 60 and 90 days?'],
+    ['deadlines', 'Are there critical deadlines, launches, events or sensitivities?'],
+    ['success', 'What would a successful partnership look like?'],
+  ];
+  const FINDINGS = [
+    ['gaps', 'Top three gaps identified'],
+    ['barrier', 'Primary growth barrier'],
+    ['revgap', 'Revenue/growth gap'],
+    ['additional', 'Additional findings and client concerns'],
+    ['nextsteps', 'Recommended next steps and strategic priorities'],
+  ];
+  const SNAPSHOT = [['revenue', 'Current annual revenue'], ['target', 'Desired 12-month revenue'], ['spend', 'Monthly marketing/ad spend'], ['team', 'Sales team size'], ['priorities', 'Top priorities to resolve']];
+  // Same list as the Strategy Scorecard's rep picker.
+  const REPS = [['vincent@storygroup.io', 'Vincent'], ['mmoonan@storygroup.io', 'McKenna'], ['michelle@storygroup.io', 'Michelle'], ['aaron@storygroup.io', 'Aaron'], ['annette@storygroup.io', 'Annette'], ['lydia@storygroup.io', 'Lydia']];
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };  // local time, not UTC
+  const longDate = v => { const m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : ''; };
+  const ghlContactFrom = s => { const m = String(s || '').match(/contacts\/detail\/([A-Za-z0-9]{8,40})/); return m ? m[1] : null; };
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+  const repName = e => (REPS.find(([x]) => x === e) || [])[1] || '';
+  const scoreWord = v => (v === 'na' ? 'N/A' : Number.isInteger(v) ? `${v} ${SCALE[v - 1]}` : '');
+
+  /* ---------- State (saved in this browser so a refresh mid-call loses nothing) ---------- */
+  let myRep = '';
+  try { myRep = localStorage.getItem(REP_KEY) || ''; } catch {}
+  const blank = () => ({ v: 1,
+    fields: { name: '', email: '', company: '', website: '', date: today(), rep: REPS.some(([e]) => e === myRep) ? myRep : '', revenue: '', target: '', spend: '', team: '', priorities: '', lead: '' },
+    scores: {}, notes: {}, find: {}, sent: null });
+  const validScore = v => v === 'na' || (Number.isInteger(v) && v >= 1 && v <= 5);
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE));
+      if (s && s.v === 1) {
+        const b = blank();
+        const scores = {};
+        for (const a of AREAS) if (s.scores && validScore(s.scores[a.id])) scores[a.id] = s.scores[a.id];
+        return { ...b, ...s, fields: { ...b.fields, ...s.fields }, scores, notes: { ...s.notes }, find: { ...s.find } };
+      }
+    } catch {}
+    return blank();
+  }
+  let S = load();
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+  const hasWork = () => { const { date, rep, ...typed } = S.fields;
+    return Object.values(typed).some(Boolean) || Object.keys(S.scores).length > 0 || Object.values(S.notes).some(Boolean) || Object.values(S.find).some(Boolean); };
+
+  /* ---------- Scoring ---------- */
+  // Total = the numeric scores added up. Max = 5 for each numeric score, so N/A is out of both and unscored
+  // areas don't count yet: 4, N/A, 2 reads 6 / 10; all 15 at 5 reads 75 / 75; nothing numeric reads "Not scored".
+  function totals() {
+    let total = 0, scored = 0, na = 0;
+    for (const a of AREAS) { const v = S.scores[a.id]; if (v === 'na') na++; else if (Number.isInteger(v)) { total += v; scored++; } }
+    const done = scored + na, max = scored * 5;
+    return { total, scored, na, done, max, complete: done === AREAS.length, text: scored ? `${total} / ${max}` : 'Not scored' };
+  }
+
+  /* ---------- Rendering ---------- */
+  function build() {
+    $('#legend').innerHTML = SCALE.map((w, n) => `<span><b>${n + 1}</b>${esc(w)}</span>`).join('') + '<span class="na"><b>N/A</b>Doesn\'t apply</span>';
+    $('#areas').innerHTML = AREAS.map((a, i) => `<div class="area" id="area-${a.id}" data-area="${a.id}">
+        <div class="a-head"><span class="a-num">${pad(i + 1)}</span><h3 id="ah-${a.id}">${esc(a.name)}</h3><span class="a-val" id="av-${a.id}"></span></div>
+        <p class="a-stmt">${esc(a.text)}</p>
+        <fieldset class="scores"><legend>${esc(a.name)} score</legend>
+          ${SCALE.map((w, n) => `<label class="sc"><input type="radio" name="sc-${a.id}" value="${n + 1}" aria-label="${n + 1}, ${esc(w)}" /><span><b>${n + 1}</b><small>${esc(w)}</small></span></label>`).join('')}
+          <label class="sc na"><input type="radio" name="sc-${a.id}" value="na" aria-label="N/A, doesn't apply" /><span><b>N/A</b><small>Doesn't apply</small></span></label>
+        </fieldset>
+        <p class="miss-msg">Needs a score or N/A before you can send.</p>
+        <label class="f a-note"><span>Representative notes</span><textarea rows="2" data-note="${a.id}" placeholder="What they said, numbers, names"></textarea></label>
+        <div class="a-foot"><span></span><button type="button" class="link" data-clear="${a.id}" hidden>Clear score</button></div>
+      </div>`).join('');
+    const box = ([k, q]) => `<label class="f wide"><span>${esc(q)}</span><textarea rows="3" data-find="${k}"></textarea></label>`;
+    $('#prioFields').innerHTML = PRIORITIES.map(box).join('');
+    $('#findFields').innerHTML = FINDINGS.map(box).join('');
+    $('#rep').innerHTML = '<option value="">Pick a strategist</option>' + REPS.map(([e, n]) => `<option value="${e}">${esc(n)}</option>`).join('');
+  }
+
+  function render() {
+    $$('[data-field]').forEach(el => { if (document.activeElement !== el) el.value = S.fields[el.dataset.field] || ''; });
+    $$('[data-note]').forEach(el => { if (document.activeElement !== el) el.value = S.notes[el.dataset.note] || ''; });
+    $$('[data-find]').forEach(el => { if (document.activeElement !== el) el.value = S.find[el.dataset.find] || ''; });
+    AREAS.forEach(a => {
+      const v = S.scores[a.id];
+      $$(`input[name="sc-${a.id}"]`).forEach(r => { r.checked = String(v) === r.value; });
+      paintArea(a.id);
+    });
+    paintTotals();
+    showStatus();
+  }
+
+  function paintArea(id) {
+    const v = S.scores[id], el = $(`#area-${id}`), val = $(`#av-${id}`);
+    el.classList.toggle('set', v != null);
+    if (v != null) el.classList.remove('miss');
+    val.textContent = scoreWord(v);
+    val.classList.toggle('na', v === 'na');
+    $(`[data-clear="${id}"]`).hidden = v == null;
+  }
+
+  function blockers() {
+    const t = totals(), out = [], f = S.fields;
+    if (!t.complete) out.push(`${AREAS.length - t.done} of ${AREAS.length} areas still need a score or N/A`);
+    if (!ghlContactFrom(f.lead)) {
+      if (!f.email.trim()) out.push('Add the client email or their GHL contact link');
+      else if (!EMAIL_RE.test(f.email.trim())) out.push('Check the client email');
+    }
+    if (!f.rep) out.push('Pick the assigned strategist');
+    return out;
+  }
+
+  function paintTotals() {
+    const t = totals();
+    const tv = $('#sbTotal');
+    tv.textContent = t.text;
+    tv.classList.toggle('none', !t.scored);
+    $('#sbDone').textContent = t.complete ? `All ${AREAS.length} areas done${t.na ? ` · ${t.na} N/A` : ''}` : `${t.done} of ${AREAS.length} areas done${t.na ? ` · ${t.na} N/A` : ''}`;
+    $('#sbNext').hidden = t.complete;
+    $('#sbProg').style.width = `${(t.done / AREAS.length) * 100}%`;
+    $('#totalRO').value = t.scored ? `${t.total} / ${t.max}${t.complete ? '' : ` so far (${t.done} of ${AREAS.length} areas done)`}` : 'Not scored';
+    const b = blockers();
+    $('#ready').innerHTML = b.length ? b.map(x => `<li>${esc(x)}</li>`).join('') : '<li class="okay">Ready to send.</li>';
+    $('#sendGhl').classList.toggle('blocked', b.length > 0);
+    $('#sendGhl').setAttribute('aria-disabled', String(b.length > 0));
+  }
+
+  function firstOpen() { return AREAS.find(a => S.scores[a.id] == null); }
+  function jumpTo(el, focusSel) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const f = focusSel ? el.querySelector(focusSel) || el : el;
+    setTimeout(() => f.focus({ preventScroll: true }), 350);
+  }
+
+  /* ---------- Toast, reset, copy ---------- */
+  function toast(msg, action) {
+    const t = $('#toast');
+    t.innerHTML = esc(msg) + (action ? ` <button type="button" class="tbtn">${esc(action.label)}</button>` : '');
+    t.classList.toggle('act', !!action);
+    if (action) t.querySelector('.tbtn').onclick = () => { t.classList.remove('on', 'act'); action.fn(); };
+    t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on', 'act'), action ? 15000 : 2600);
+  }
+  // No confirm() popups (the scorecard's rule: some browsers block them). Undo for 15 seconds instead.
+  function reset() {
+    if (!hasWork()) { toast('Already blank'); window.scrollTo(0, 0); return; }
+    const before = JSON.stringify(S);
+    const rep = S.fields.rep;
+    S = blank(); S.fields.rep = rep; save(); render();
+    $$('.area.miss').forEach(el => el.classList.remove('miss'));
+    window.scrollTo(0, 0);
+    toast('Reset. Ready for a new client.', { label: 'Undo', fn: () => { S = Object.assign(blank(), JSON.parse(before)); save(); render(); toast('Brought it back'); } });
+  }
+  async function copy(text, msg) {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea');
+      t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); } catch {}
+      t.remove();
+    }
+    toast(msg);
+  }
+
+  /* ---------- CRM note: everything on the page, as plain text ---------- */
+  function crmNote() {
+    const f = S.fields, t = totals(), clean = s => String(s || '').trim();
+    const low = AREAS.filter(a => Number.isInteger(S.scores[a.id]) && S.scores[a.id] <= 2).map(a => `${a.name} (${S.scores[a.id]})`);
+    const answer = s => clean(s) || '(not answered)';
+    return [
+      'BUSINESS AUDIT & GROWTH READINESS ASSESSMENT · via the Business Audit page',
+      `Assessment date: ${longDate(f.date) || '(not set)'}`,
+      `Client: ${clean(f.name) || '(no name)'}${clean(f.email) ? ` <${clean(f.email)}>` : ''}${clean(f.company) ? ` · ${clean(f.company)}` : ''}`,
+      clean(f.website) ? `Website: ${clean(f.website)}` : null,
+      `Assigned strategist: ${f.rep ? `${repName(f.rep)} (${f.rep})` : '(not picked)'}`,
+      '',
+      `Total Growth Readiness Score: ${t.scored ? `${t.total} / ${t.max}` : 'Not scored'} (${t.scored} scored, ${t.na} N/A${t.complete ? '' : `, ${AREAS.length - t.done} not scored yet`}). Internal indicator only.`,
+      `Scored 1 or 2: ${low.join(', ') || 'none'}`,
+      `Scale: ${SCALE.map((w, n) => `${n + 1} ${w}`).join(', ')}. N/A is left out of the total.`,
+      '',
+      'BUSINESS SNAPSHOT',
+      ...SNAPSHOT.map(([k, l]) => `${l}: ${answer(f[k])}`),
+      '',
+      'AREA SCORES',
+      ...AREAS.flatMap((a, i) => [`${i + 1}. ${a.name}: ${scoreWord(S.scores[a.id]) || 'not scored yet'}`, clean(S.notes[a.id]) ? `   Notes: ${clean(S.notes[a.id]).replace(/\n+/g, '\n   ')}` : null]),
+      '',
+      'CLIENT PRIORITIES',
+      ...PRIORITIES.flatMap(([k, q]) => [q, answer(S.find[k]), '']),
+      'AUDIT FINDINGS',
+      ...FINDINGS.flatMap(([k, q]) => [q, answer(S.find[k]), '']),
+    ].filter(l => l !== null).join('\n').trim();
+  }
+
+  /* ---------- Go High Level: the scorecard's send flow (start a job, poll it) ---------- */
+  function nsStatus(html) { $('#nsStatus').innerHTML = html || ''; }
+  const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  let crmOff = false;
+  function showStatus() {
+    if (crmOff) return nsStatus('<span class="bad">Sending to Go High Level is off on the server right now.</span> Use Copy CRM note and paste it on their contact.');
+    const s = S.sent;
+    if (s && s.url) return nsStatus(`Last sent ${esc(when(s.sentAt))} to <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.contactName || 'their contact')}</a>. Sending again adds a new note; earlier ones stay.`);
+    nsStatus('');
+  }
+  fetch(`${API}/api/crm/provider?area=audit`).then(r => r.json()).then(j => { crmOff = !!(j && j.crm === 'off'); showStatus(); }).catch(() => {});
+
+  async function send() {
+    const b = blockers();
+    if (b.length) {
+      const open = AREAS.filter(a => S.scores[a.id] == null);
+      open.forEach(a => $(`#area-${a.id}`).classList.add('miss'));
+      nsStatus(`<span class="bad">Not sent yet.</span> ${esc(b.join('. '))}.`);
+      if (open.length) jumpTo($(`#area-${open[0].id}`), 'input');
+      else if (!S.fields.rep) jumpTo($('#s1'), '#rep');
+      else jumpTo($('#s1'), '[data-field="email"]');
+      return;
+    }
+    const btn = $('#sendGhl'), f = S.fields;
+    btn.disabled = true;
+    const body = {
+      name: f.name.trim(), email: f.email.trim(), company: f.company.trim(), repEmail: f.rep,
+      contactId: ghlContactFrom(f.lead), scores: AREAS.map(a => S.scores[a.id]), note: crmNote(),
+    };
+    try {
+      nsStatus('Sending to Go High Level…');
+      const start = await fetch(`${API}/api/crm/business-audit`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const sj = await start.json().catch(() => ({}));
+      if (!start.ok) throw new Error(sj.error || `Server said ${start.status}`);
+      for (let i = 0; i < 120; i++) {
+        await new Promise(res => setTimeout(res, 1500));
+        const jr = await fetch(`${API}/api/crm/jobs/${sj.jobId}`);
+        const job = await jr.json().catch(() => ({}));
+        if (!jr.ok) throw new Error(job.error || 'Lost track of the send');
+        if (job.status === 'running') { nsStatus(`Sending to Go High Level… ${esc(job.step || '')}`); continue; }
+        if (job.status === 'error') throw new Error(job.error);
+        const r = job.result || {};
+        const mismatch = r.emailOnFile && f.email.trim() && r.emailOnFile !== f.email.trim().toLowerCase()
+          ? ` Heads up: the email on that contact is ${esc(r.emailOnFile)}.` : '';
+        const who = `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.contactName || 'their contact')}</a>`;
+        if (r.dryRun) {
+          nsStatus(`<b>Dry run:</b> matched ${who} by ${r.matchedBy === 'link' ? 'the contact link' : 'email'}. Nothing was written.${mismatch}`);
+          toast('Dry run: nothing written');
+          return;
+        }
+        S.sent = { contactId: r.contactId, url: r.url, contactName: r.contactName, sentAt: Date.now() };
+        S.fields.lead = r.url;
+        save(); render();
+        nsStatus(`<span class="good"><b>Assessment submitted successfully.</b></span> Note added to ${who}.${mismatch}${r.tagError ? ` The note is in, but the ${esc((r.tags || [])[0] || '')} tag didn't save, so GHL won't alert the team: add it by hand.` : ''}`);
+        toast('Assessment submitted successfully.');
+        return;
+      }
+      throw new Error('Go High Level is taking too long. Check the contact in a few minutes before sending again.');
+    } catch (e) {
+      nsStatus(`<span class="bad">Go High Level: ${esc(e.message === 'Failed to fetch' ? "couldn't reach the server. Copy the CRM note instead, or try again." : e.message)}</span>`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------- Events ---------- */
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.field) {
+      S.fields[t.dataset.field] = t.value; save();
+      if (['email', 'lead', 'rep'].includes(t.dataset.field)) paintTotals();
+    } else if (t.dataset.note) { S.notes[t.dataset.note] = t.value; save(); }
+    else if (t.dataset.find) { S.find[t.dataset.find] = t.value; save(); }
+  });
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.type === 'radio' && t.name.startsWith('sc-')) {
+      const id = t.name.slice(3);
+      S.scores[id] = t.value === 'na' ? 'na' : Number(t.value);
+      save(); paintArea(id); paintTotals();
+    } else if (t.dataset.field === 'rep') { S.fields.rep = t.value; save(); paintTotals(); }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-reset]')) { reset(); return; }
+    const c = e.target.closest('[data-clear]');
+    if (c) {
+      const id = c.dataset.clear;
+      delete S.scores[id]; save();
+      $$(`input[name="sc-${id}"]`).forEach(r => { r.checked = false; });
+      paintArea(id); paintTotals();
+      return;
+    }
+    const id = e.target.closest('button') && e.target.closest('button').id;
+    if (id === 'copyNote') copy(crmNote(), 'CRM note copied');
+    else if (id === 'sendGhl') send();
+    else if (id === 'sbNext') { const a = firstOpen(); if (a) jumpTo($(`#area-${a.id}`), 'input'); }
+  });
+
+  build();
+  render();
+})();
+</script>
+</body>
+</html>

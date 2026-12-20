@@ -2,8 +2,10 @@
 //
 // Mirrors services/nutshell.js so each automation can switch one at a time:
 //   CRM_PROVIDER=nutshell|ghl            the default for everything
-//   CRM_PROVIDER_<AREA>=nutshell|ghl     one area: SCORECARD, CADENCE, FEED, INTAKE, STRIPE
+//   CRM_PROVIDER_<AREA>=nutshell|ghl     one area: SCORECARD, CADENCE, FEED, INTAKE, STRIPE,
+//                                        AUDIT (Business Audit page), ONBOARDING (Pre-Onboarding Checklist)
 // Nothing here runs until an area is switched to ghl AND the keys are set.
+// AUDIT and ONBOARDING are GHL only: with the area off, their routes refuse and the pages say so.
 //
 // The account is "Story Group" (Ruckersville), built by the LMD team from
 // Michelle Brown's 11/6 build doc (Vincent, 11/10). A deal moves through four
@@ -29,7 +31,9 @@ const API_KEY = () => process.env.GHL_API_KEY;
 const LOCATION = () => process.env.GHL_LOCATION_ID;
 const isConfigured = () => !!(API_KEY() && LOCATION());
 
-/** Is this area on GHL? Areas: scorecard, cadence, feed, intake, stripe. */
+const AREAS = ['scorecard', 'cadence', 'feed', 'intake', 'stripe', 'audit', 'onboarding'];
+
+/** Is this area on GHL? Areas: see AREAS. */
 function on(area) {
   const v = (area && process.env[`CRM_PROVIDER_${String(area).toUpperCase()}`]) || process.env.CRM_PROVIDER || 'nutshell';
   return /^ghl$/i.test(v.trim()) && isConfigured();
@@ -141,7 +145,7 @@ async function stageFor(role) {
 
 /** Every role and whether its stage exists: the pre-flight check before switching an area on. */
 async function checkConfig() {
-  const out = { configured: isConfigured(), pipeline: null, stages: {}, missing: [], lost_reasons: [] };
+  const out = { configured: isConfigured(), areas: Object.fromEntries(AREAS.map(a => [a, on(a)])), pipeline: null, stages: {}, missing: [], lost_reasons: [] };
   if (!out.configured) return out;
   const p = await pipeline();
   out.pipeline = p.name;
@@ -285,6 +289,12 @@ async function addNote(contactId, body, userId) {
 
 async function notes(contactId) {
   return (await api('GET', `/contacts/${contactId}/notes`)).notes || [];
+}
+
+/** Add tags to a contact. GHL keeps the tags it already has. */
+async function addTags(contactId, tags) {
+  const list = (tags || []).map(t => String(t).trim()).filter(Boolean);
+  if (list.length) await api('POST', `/contacts/${contactId}/tags`, { tags: list });
 }
 
 // ── Opportunities ────────────────────────────────────────────────────────────
@@ -462,6 +472,43 @@ async function pushScorecard(p, progress = () => {}) {
   return out;
 }
 
+// ── Onboarding notes: the Business Audit and the Pre-Onboarding Checklist (12/20) ──
+
+// Added after the note lands so a GHL workflow can alert Annette and the strategist. Never duplicate GHL:
+// the backend sends no alert of its own. As of 12/20 no workflow listens to these yet (built in GHL, UI only).
+const TAGS = { audit: 'business-audit:submitted', onboarding: 'onboarding:checklist-submitted' };
+
+/**
+ * A note on a client's existing contact, matched by a pasted GHL contact link first, else by email.
+ * Never creates a contact or an opportunity, and only adds a note, so earlier notes stay.
+ * dryRun (default: CRM_DRY_RUN=1) does the lookups, writes nothing, and returns what it would write.
+ * Throws an error with code NO_CONTACT when nobody matches.
+ */
+async function noteOnContact({ contactId, email, note, userId, tags = [], dryRun = /^(1|true|yes)$/i.test(process.env.CRM_DRY_RUN || '') }, progress = () => {}) {
+  progress('Finding the contact');
+  const linkId = contactId && !/^\d+$/.test(String(contactId)) ? String(contactId) : null;  // a number is an old Nutshell id
+  const mail = String(email || '').trim().toLowerCase();
+  let c = null, matchedBy = null;
+  if (linkId) { c = await getContact(linkId).catch(() => null); if (c) { c.id = c.id || linkId; matchedBy = 'link'; } }
+  if (!c && mail) { c = await findContact({ email: mail }); if (c) matchedBy = 'email'; }
+  if (!c) {
+    const err = new Error(linkId && mail ? `No GHL contact matches that link or ${mail}` : mail ? `No GHL contact has the email ${mail}` : 'No GHL contact matches that link');
+    err.code = 'NO_CONTACT';
+    throw err;
+  }
+  const keys = contactKeys(c);
+  const out = { contactId: c.id, contactName: keys.name, emailOnFile: keys.email, matchedBy, url: contactUrl(c.id), tags, dryRun: !!dryRun };
+  if (dryRun) return { ...out, wouldWrite: { note: String(note).slice(0, 60000), userId: userId || null, tags } };
+  progress('Adding the note');
+  await addNote(c.id, note, userId);
+  if (tags.length) {
+    progress('Tagging the contact');
+    // The note is the record. A failed tag only means no GHL alert, so it's reported, not thrown.
+    await addTags(c.id, tags).catch(e => { console.warn('[ghl] tag failed:', e.message); out.tagError = e.message; });
+  }
+  return out;
+}
+
 // ── Reads for the morning feed and the intake ────────────────────────────────
 
 /** Open tasks due by `endOfDay` for one user. */
@@ -523,9 +570,9 @@ async function ownerOf({ email, phone } = {}) {
 }
 
 module.exports = {
-  isConfigured, on, api, USERS, ME, userName, dealPipelineIds,
+  isConfigured, on, AREAS, api, USERS, ME, userName, dealPipelineIds,
   pipeline, pipelines, stageFor, stageNames, checkConfig, intakePipelineIds,
-  findContact, findOrCreateContact, getContact, contactKeys, contactField, formAnswers, findOrCreateBusiness, addNote, notes,
+  findContact, findOrCreateContact, getContact, contactKeys, contactField, formAnswers, findOrCreateBusiness, addNote, notes, addTags,
   searchOpps, documents, getOpp, oppsFor, newPipelineOpp, moveStage, closeOpp, lostReasons,
-  pushScorecard, tasksDue, addTask, openTasks, moveTask, completeTask, oppsSince, ownerOf, contactUrl, oppUrl,
+  pushScorecard, TAGS, noteOnContact, tasksDue, addTask, openTasks, moveTask, completeTask, oppsSince, ownerOf, contactUrl, oppUrl,
 };

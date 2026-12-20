@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="color-scheme" content="dark" />
+<title>Story Group | Pre-Onboarding Checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,600&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* Tokens and base styles from /strategy-scorecard/, with the brand pink (#FF2251) and the real logo file. */
+  :root {
+    --navy: #00193B; --deep: #000F26; --pink: #FF2251; --pink-soft: rgba(255,34,81,.12);
+    --text: #E8ECF1; --muted: #8A99B0; --card: #0D1F3C; --card2: #0A1830; --line: #2A3F5F;
+    --gold: #F5B83D; --gold-soft: rgba(245,184,61,.07);
+    --serif: 'Playfair Display', Georgia, serif; --sans: 'Montserrat', Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--navy); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  body { min-height: 100vh; background: radial-gradient(1200px 600px at 50% -200px, #0B2A57 0%, var(--navy) 60%); }
+  a { color: inherit; }
+  button, select, textarea, input { font: inherit; color: inherit; }
+  .topbar { height: 6px; background: var(--pink); }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(0,25,59,.94); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(42,63,95,.6); }
+  .hdr { max-width: 720px; margin: 0 auto; padding: 14px 16px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .logo { display: block; line-height: 0; }
+  .logo img { display: block; height: 26px; width: auto; }
+  .tag { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+  .pbar { max-width: 720px; margin: 0 auto; padding: 0 16px 10px; display: flex; align-items: center; gap: 12px; }
+  .pbar .prog { flex: 1; margin: 0; height: 6px; }
+  .pbar span { font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px 16px 48px; }
+  .hero { padding: 6px 0 18px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--pink); }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: clamp(30px, 6.5vw, 44px); line-height: 1.08; margin: 10px 0 12px; }
+  h1 em { color: var(--pink); }
+  .hero p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.5; max-width: 560px; }
+  .safety { display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(245,184,61,.55); background: var(--gold-soft); font-size: 14.5px; line-height: 1.55; margin-bottom: 18px; }
+  .safety .ic { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--gold); color: var(--gold); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .safety b { color: var(--gold); }
+  .safety p { margin: 0; }
+  .safety p + p { margin-top: 6px; color: var(--muted); font-size: 13.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); scroll-margin-top: 110px; }
+  .card + .card { margin-top: 18px; }
+  @media (min-width: 640px) { .card { padding: 30px; } }
+  .sec { display: flex; align-items: baseline; gap: 14px; }
+  .snum { font-family: var(--serif); font-style: italic; font-size: 40px; line-height: 1; color: var(--pink); opacity: .9; }
+  h2 { font-family: var(--serif); font-weight: 600; font-size: clamp(23px, 5vw, 28px); line-height: 1.15; margin: 0; }
+  .sub { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin: 10px 0 0; }
+  .prog { margin-top: 10px; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--pink); transition: width .45s ease; }
+  .link { background: none; border: 0; padding: 8px 0; color: var(--muted); font-size: 14px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .link:hover { color: var(--text); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--pink); border-radius: 10px; padding: 14px 22px; font-size: 15px; font-weight: 700;
+    background: var(--pink); color: #fff; cursor: pointer; text-decoration: none; transition: filter .15s, transform .1s; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(.99); }
+  .btn[disabled] { opacity: .55; cursor: wait; }
+  .btn.ghost { background: transparent; border-color: var(--line); color: var(--text); }
+  .btn.ghost:hover { border-color: var(--muted); filter: none; }
+  .fields { display: grid; gap: 12px; margin-top: 18px; }
+  @media (min-width: 560px) { .fields { grid-template-columns: 1fr 1fr; } .fields .wide { grid-column: 1 / -1; } }
+  label.f { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  input[type=text], input[type=email] { width: 100%; padding: 12px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--card2); color: var(--text); font-size: 15px; }
+  input:focus { outline: none; border-color: var(--pink); }
+  ::placeholder { color: #5D6F8C; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+  /* Checklist */
+  .items { display: grid; gap: 12px; margin-top: 18px; }
+  .item { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--card2); transition: border-color .2s; }
+  .item.done { border-color: rgba(61,220,151,.45); }
+  .item.na { opacity: .8; }
+  .i-head h3 { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.35; }
+  .i-head p { margin: 3px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+  .status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 12px 0 0; padding: 0; border: 0; min-width: 0; }
+  .status legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .st { position: relative; display: block; min-width: 0; }
+  .st input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+  .st span { display: flex; align-items: center; justify-content: center; min-height: 40px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--card);
+    font-size: 12.5px; font-weight: 600; text-align: center; line-height: 1.2; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; -webkit-tap-highlight-color: transparent; }
+  .st:hover span { border-color: var(--muted); }
+  .st input:checked + span { color: var(--text); border-color: var(--muted); background: #1A2C4A; }
+  .st.s-doing input:checked + span { border-color: var(--gold); color: var(--gold); background: var(--gold-soft); }
+  .st.s-done input:checked + span { border-color: #3DDC97; color: #08281A; background: #3DDC97; }
+  .st.s-na input:checked + span { border-color: #5D6F8C; background: #34445F; color: var(--text); }
+  .st input:focus-visible + span { outline: 2px solid var(--pink); outline-offset: 2px; }
+  .i-note { margin-top: 10px; }
+  .i-note input { font-size: 14px; padding: 11px 12px; }
+  .grp-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .grp-h > span { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+
+  .actions .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+  .msg { margin: 12px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); min-height: 1em; }
+  .msg .bad { color: #FF8FA8; }
+  .thanks { border-color: rgba(61,220,151,.55); background: linear-gradient(180deg, rgba(61,220,151,.10), rgba(61,220,151,.02)); margin-bottom: 18px; }
+  .thanks h2 em { color: #3DDC97; font-style: italic; }
+  .thanks p { margin: 10px 0 0; line-height: 1.55; }
+  footer { max-width: 720px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #fff; color: var(--navy); font-weight: 600; font-size: 14px;
+    padding: 11px 16px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.4); transition: opacity .2s, transform .2s; z-index: 20; max-width: calc(100vw - 32px); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+  @media (prefers-reduced-motion: reduce) { .prog i { transition: none; } }
+  @media (max-width: 559px) {
+    .hdr { padding: 10px 16px 8px; }
+    .logo img { height: 22px; }
+    h1 { font-size: 29px; margin: 8px 0 8px; }
+    .hero p { font-size: 14.5px; }
+    .card { padding: 18px; }
+    .snum { font-size: 32px; }
+    .item { padding: 12px 12px 14px; }
+    .status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="topbar"></div>
+<header>
+  <div class="hdr">
+    <a class="logo" href="https://storygroup.io" target="_blank" rel="noopener"><img src="/brand/sg_logo_light.png" alt="Story Group" width="126" height="26" /></a>
+    <span class="tag">Pre-onboarding</span>
+  </div>
+  <div class="pbar" aria-live="polite"><div class="prog" role="progressbar" aria-label="Checklist progress" aria-valuemin="0" id="progBar"><i id="prog"></i></div><span id="progTxt">0 of 0 complete</span></div>
+</header>
+<main>
+  <section class="card thanks" id="thanks" hidden tabindex="-1" aria-live="polite"></section>
+  <section class="hero">
+    <div class="eyebrow">Welcome to Story Group</div>
+    <h1>Pre-Onboarding <em>Checklist</em></h1>
+    <p>A few things we need before kickoff, so we can start strong. Mark each item as you go and share a link or a short note. Your progress saves in this browser, so you can come back any time.</p>
+  </section>
+  <div class="safety" role="note">
+    <span class="ic" aria-hidden="true">!</span>
+    <div>
+      <p><b>Please never send us passwords.</b> For account access, <span id="inviteLine">invite Story Group as a user, admin, delegate or partner on each platform</span>. For files, share a Google Drive or Dropbox link.</p>
+      <p>This form has no password or payment fields, and we will never ask you for a password.</p>
+    </div>
+  </div>
+
+  <section class="card" id="you" aria-labelledby="youH">
+    <div class="sec"><span class="snum">01</span><h2 id="youH">About you</h2></div>
+    <div class="fields">
+      <label class="f wide"><span>Company name</span><input type="text" data-field="company" autocomplete="organization" /></label>
+      <label class="f"><span>Your name</span><input type="text" data-field="name" autocomplete="name" /></label>
+      <label class="f"><span>Your email</span><input type="email" data-field="email" autocomplete="email" placeholder="The email your agreement went to" /></label>
+      <label class="hp" aria-hidden="true">Website<input type="text" name="website" id="hp" tabindex="-1" autocomplete="off" /></label>
+    </div>
+  </section>
+
+  <div id="groups"></div>
+
+  <section class="card actions" id="send" aria-labelledby="sendH">
+    <div class="sec"><span class="snum" id="sendNum">05</span><h2 id="sendH">Send it to your team</h2></div>
+    <p class="sub">Send what you have now. You can update this page and send it again any time.</p>
+    <div class="row">
+      <button type="button" class="btn" id="submitBtn">Send checklist to Story Group</button>
+      <button type="button" class="btn ghost" id="copyBtn">Copy summary</button>
+    </div>
+    <p class="msg" id="msg" role="status"></p>
+  </section>
+</main>
+<footer><span>© Story Group</span><a href="https://storygroup.io" target="_blank" rel="noopener">storygroup.io</a></footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'http://localhost:3001' : 'https://gtm-api.srv1364275.hstgr.cloud';
+  const STORE = 'sg-onboarding-checklist';
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+  // The checklist. Draft from the 12/20/2026 brief until Michelle's own list replaces it: swap this array.
+  // Each item: [id, label, hint]. Ids are what the browser saves, so keep them when you only reword a label.
+  const CHECKLIST = [
+    { group: 'Brand assets', items: [
+      ['logo', 'Logo files', 'Vector (AI, EPS or SVG) and PNG, in color and black and white'],
+      ['guidelines', 'Brand guidelines', 'Fonts, colors and usage rules, if you have them'],
+      ['headshots', 'Headshots', 'Leadership and anyone who will speak for the company'],
+      ['photos', 'Team, office and product photos', ''],
+      ['bios', 'Bios and company boilerplate', 'The short "about us" paragraph you use today'],
+      ['footage', 'Existing video footage', 'Raw clips, past videos, interviews'],
+    ] },
+    { group: 'Story and credibility', items: [
+      ['coverage', 'Past media coverage', 'Links to articles, interviews, podcasts and talks'],
+      ['proof', 'Testimonials and case studies you are able to share', ''],
+      ['deck', 'Company overview or pitch deck', ''],
+      ['competitors', 'Competitors and peers', 'Who you compete with and who you admire'],
+      ['approvals', 'Approval contacts for content and media statements', 'Who signs off, and how to reach them'],
+    ] },
+    { group: 'Account access', note: 'Invite us on each platform rather than sharing a login. In the note, tell us who you invited and when.', items: [
+      ['dns', 'Domain registrar and DNS', ''],
+      ['cms', 'Website CMS and hosting', ''],
+      ['gbp', 'Google Business Profile', ''],
+      ['analytics', 'Google Analytics and Search Console', ''],
+      ['meta', 'Meta Business Suite', 'Facebook and Instagram'],
+      ['linkedin', 'LinkedIn company page admin', ''],
+      ['social', 'Other social accounts', 'YouTube, TikTok, X and others you use'],
+      ['ads', 'Ad accounts', 'Google Ads, Meta Ads, LinkedIn Ads and others'],
+      ['crm', 'CRM and email platform', ''],
+    ] },
+  ];
+  // The address clients invite on each platform. Blank until the team picks one; the note then says
+  // "using the email your Story Group team sends you".
+  const ACCESS_EMAIL = '';
+  const STATUSES = [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Provided'], ['na', 'Not applicable']];
+  const ITEMS = CHECKLIST.flatMap(g => g.items.map(([id, label, hint]) => ({ id, label, hint, group: g.group })));
+  const PASSWORD_RE = /\b(password|passwd|passcode|pwd|pw)\s*(:|=|\bis\b)\s*\S/i;  // same check as the server
+  const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = n => String(n).padStart(2, '0');
+  const statusWord = k => (STATUSES.find(([x]) => x === k) || STATUSES[0])[1];
+
+  /* ---------- State (saved in this browser) ---------- */
+  const blank = () => ({ v: 1, fields: { company: '', name: '', email: '' }, items: {}, sentAt: null });
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE));
+      if (s && s.v === 1) { const b = blank(); return { ...b, ...s, fields: { ...b.fields, ...s.fields }, items: { ...s.items } }; }
+    } catch {}
+    return blank();
+  }
+  let S = load();
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
+  const item = id => S.items[id] || { status: 'todo', note: '' };
+
+  /* ---------- Rendering ---------- */
+  function build() {
+    if (ACCESS_EMAIL) $('#inviteLine').innerHTML = `invite <b>${esc(ACCESS_EMAIL)}</b> as a user, admin, delegate or partner on each platform`;
+    else $('#inviteLine').textContent = 'invite Story Group as a user, admin, delegate or partner on each platform, using the email your Story Group team sends you';
+    $('#groups').innerHTML = CHECKLIST.map((g, gi) => `<section class="card" id="grp-${gi}" aria-labelledby="gh-${gi}">
+        <div class="grp-h"><div class="sec"><span class="snum">${pad(gi + 2)}</span><h2 id="gh-${gi}">${esc(g.group)}</h2></div><span id="gc-${gi}"></span></div>
+        ${g.note ? `<p class="sub">${esc(g.note)}</p>` : ''}
+        <div class="items">${g.items.map(([id, label, hint]) => `<div class="item" id="item-${id}">
+            <div class="i-head"><h3>${esc(label)}</h3>${hint ? `<p>${esc(hint)}</p>` : ''}</div>
+            <fieldset class="status"><legend>${esc(label)}: status</legend>
+              ${STATUSES.map(([k, w]) => `<label class="st s-${k}"><input type="radio" name="st-${id}" value="${k}" /><span>${esc(w)}</span></label>`).join('')}
+            </fieldset>
+            <div class="i-note"><input type="text" data-note="${id}" aria-label="${esc(label)}: share link or note" autocomplete="off"
+              placeholder="${g.group === 'Account access' ? 'Who you invited. Never a password.' : 'Link or a note. Never a password.'}" /></div>
+          </div>`).join('')}</div>
+      </section>`).join('');
+    $('#sendNum').textContent = pad(CHECKLIST.length + 2);
+  }
+
+  function render() {
+    $$('[data-field]').forEach(el => { if (document.activeElement !== el) el.value = S.fields[el.dataset.field] || ''; });
+    ITEMS.forEach(it => {
+      const v = item(it.id);
+      $$(`input[name="st-${it.id}"]`).forEach(r => { r.checked = r.value === v.status; });
+      const n = $(`[data-note="${it.id}"]`); if (document.activeElement !== n) n.value = v.note || '';
+      paintItem(it.id);
+    });
+    paintProgress();
+  }
+  function paintItem(id) {
+    const s = item(id).status, el = $(`#item-${id}`);
+    el.classList.toggle('done', s === 'done');
+    el.classList.toggle('na', s === 'na');
+  }
+  const isDone = id => ['done', 'na'].includes(item(id).status);
+  function paintProgress() {
+    const done = ITEMS.filter(it => isDone(it.id)).length;
+    $('#prog').style.width = `${ITEMS.length ? (done / ITEMS.length) * 100 : 0}%`;
+    $('#progTxt').textContent = `${done} of ${ITEMS.length} complete`;
+    const bar = $('#progBar'); bar.setAttribute('aria-valuemax', String(ITEMS.length)); bar.setAttribute('aria-valuenow', String(done));
+    CHECKLIST.forEach((g, gi) => { const d = g.items.filter(([id]) => isDone(id)).length; $(`#gc-${gi}`).textContent = `${d} of ${g.items.length}`; });
+  }
+
+  /* ---------- Summary (what gets sent, and the Copy summary fallback) ---------- */
+  function summary() {
+    const f = S.fields, done = ITEMS.filter(it => isDone(it.id)).length;
+    return [
+      `Company: ${f.company.trim() || '(not given)'}`,
+      `Contact: ${f.name.trim() || '(not given)'}${f.email.trim() ? ` <${f.email.trim()}>` : ''}`,
+      `Progress: ${done} of ${ITEMS.length} complete (Provided or Not applicable)`,
+      ...CHECKLIST.flatMap(g => ['', g.group.toUpperCase(), ...g.items.map(([id, label]) => {
+        const v = item(id), note = String(v.note || '').trim();
+        return `• ${label}: ${statusWord(v.status)}${note ? ` · ${note}` : ''}`;
+      })]),
+    ].join('\n');
+  }
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3000);
+  }
+  function msg(html) { $('#msg').innerHTML = html || ''; }
+  const hasPassword = () => ITEMS.find(it => PASSWORD_RE.test(item(it.id).note || ''));
+  function passwordStop() {
+    const hit = hasPassword();
+    if (!hit) return false;
+    msg(`<span class="bad">It looks like a password is in your note for “${esc(hit.label)}”. Please remove it and invite us as a user instead.</span>`);
+    const el = $(`[data-note="${hit.id}"]`);
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => el.focus({ preventScroll: true }), 350);
+    return true;
+  }
+
+  async function copySummary() {
+    if (passwordStop()) return;
+    const text = `Story Group Pre-Onboarding Checklist\n\n${summary()}`;
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const t = document.createElement('textarea');
+      t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); } catch {}
+      t.remove();
+    }
+    toast('Copied. Paste it into an email to your Story Group contact.');
+  }
+
+  async function submit() {
+    const f = S.fields;
+    const missing = [['company', 'your company name'], ['name', 'your name'], ['email', 'your email']].filter(([k]) => !f[k].trim());
+    if (missing.length || !EMAIL_RE.test(f.email.trim())) {
+      msg(`<span class="bad">${missing.length ? `Please add ${missing.map(m => m[1]).join(', ')}.` : 'Please check your email address.'}</span>`);
+      const k = missing.length ? missing[0][0] : 'email';
+      $('#you').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => $(`[data-field="${k}"]`).focus({ preventScroll: true }), 350);
+      return;
+    }
+    if (passwordStop()) return;
+    const btn = $('#submitBtn');
+    btn.disabled = true;
+    msg('Sending…');
+    const fallback = 'Please tap <b>Copy summary</b> and email it to your Story Group contact, or try again in a few minutes.';
+    try {
+      const r = await fetch(`${API}/api/crm/onboarding`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ company: f.company.trim(), name: f.name.trim(), email: f.email.trim(), summary: summary(), website: $('#hp').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (j.code === 'NO_MATCH') return msg(`<span class="bad">We couldn't find ${esc(f.email.trim())} in our records.</span> Please use the email address your Story Group agreement was sent to. Or tap <b>Copy summary</b> and email it to your Story Group contact.`);
+        if (j.code === 'PASSWORD') return msg(`<span class="bad">${esc(j.error)}</span>`);
+        if (r.status === 429) return msg(`<span class="bad">${esc(j.error || 'Too many tries.')}</span> ${fallback}`);
+        return msg(`<span class="bad">We couldn't send this right now.</span> ${fallback}`);
+      }
+      S.sentAt = Date.now(); save();
+      msg('');
+      const first = f.name.trim().split(/\s+/)[0];
+      const left = ITEMS.length - ITEMS.filter(it => isDone(it.id)).length;
+      const th = $('#thanks');
+      th.innerHTML = `<div class="eyebrow">Checklist received</div>
+        <h2>Thank you${first ? `, ${esc(first)}` : ''}. <em>We've got it.</em></h2>
+        <p>Your Story Group team will review what you shared${left ? ` and follow up on the ${left} item${left === 1 ? '' : 's'} still open` : ''}. You can update this page and send it again any time.</p>`;
+      th.hidden = false;
+      th.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      th.focus({ preventScroll: true });
+      $('#submitBtn').textContent = 'Send an update';
+    } catch {
+      msg(`<span class="bad">We couldn't reach our server.</span> ${fallback}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  /* ---------- Prefill from the link the team sends: #company=..&name=..&email=.. ---------- */
+  function readLink() {
+    const hs = new URLSearchParams(location.hash.replace(/^#/, '')), qs = new URLSearchParams(location.search);
+    const p = {};
+    ['company', 'name', 'email'].forEach(k => { const v = hs.get(k) || qs.get(k); if (v) p[k] = v.trim().slice(0, 200); });
+    if (!Object.keys(p).length) return;
+    history.replaceState(null, '', location.pathname);  // keep their details out of the address bar and history
+    // A link for someone else starts a fresh checklist instead of mixing two clients in one browser.
+    if (p.email && S.fields.email && p.email.toLowerCase() !== S.fields.email.trim().toLowerCase()) S = blank();
+    Object.assign(S.fields, p);
+    save();
+  }
+
+  /* ---------- Events ---------- */
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.field) { S.fields[t.dataset.field] = t.value; save(); }
+    else if (t.dataset.note) { S.items[t.dataset.note] = { ...item(t.dataset.note), note: t.value }; save(); }
+  });
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.type === 'radio' && t.name.startsWith('st-')) {
+      const id = t.name.slice(3);
+      S.items[id] = { ...item(id), status: t.value }; save();
+      paintItem(id); paintProgress();
+    }
+  });
+  document.addEventListener('click', e => {
+    const id = e.target.closest('button') && e.target.closest('button').id;
+    if (id === 'submitBtn') submit();
+    else if (id === 'copyBtn') copySummary();
+  });
+
+  window.addEventListener('hashchange', () => { readLink(); render(); });
+  build();
+  readLink();
+  render();
+  if (S.sentAt) $('#submitBtn').textContent = 'Send an update';
+})();
+</script>
+</body>
+</html>

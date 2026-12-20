@@ -87,6 +87,12 @@ function Nav() {
         Strategy Scorecard
       </a>
       <a
+        href="/business-audit/"
+        className="px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 text-white/50 hover:text-white/80 hover:bg-white/5"
+      >
+        Business Audit
+      </a>
+      <a
         href="/lead-filter/"
         className="px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200 text-white/50 hover:text-white/80 hover:bg-white/5"
       >
