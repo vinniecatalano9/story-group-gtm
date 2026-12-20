@@ -146,6 +146,8 @@
       <label class="f wide"><span>Company name</span><input type="text" data-field="company" autocomplete="organization" /></label>
       <label class="f"><span>Your name</span><input type="text" data-field="name" autocomplete="name" /></label>
       <label class="f"><span>Your email</span><input type="email" data-field="email" autocomplete="email" placeholder="The email your agreement went to" /></label>
+      <label class="f"><span>Company website</span><input type="text" data-field="site" autocomplete="url" inputmode="url" placeholder="company.com" /></label>
+      <label class="f"><span>Social media links</span><input type="text" data-field="socials" autocomplete="off" placeholder="LinkedIn, Instagram, others" /></label>
       <label class="hp" aria-hidden="true">Website<input type="text" name="website" id="hp" tabindex="-1" autocomplete="off" /></label>
     </div>
   </section>
@@ -171,7 +173,8 @@
   const STORE = 'sg-onboarding-checklist';
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 
-  // The checklist. Draft from the 12/20/2026 brief until Michelle's own list replaces it: swap this array.
+  // The checklist. Covers Michelle's SG-SOP-002 step 2 list (logo, headshots, executive bio, brand guidelines, media
+  // coverage, resume/CV, other materials, platform access by scope) plus Vincent's 12/20 draft items. Swap this array to change it.
   // Each item: [id, label, hint]. Ids are what the browser saves, so keep them when you only reword a label.
   const CHECKLIST = [
     { group: 'Brand assets', items: [
@@ -179,7 +182,8 @@
       ['guidelines', 'Brand guidelines', 'Fonts, colors and usage rules, if you have them'],
       ['headshots', 'Headshots', 'Leadership and anyone who will speak for the company'],
       ['photos', 'Team, office and product photos', ''],
-      ['bios', 'Bios and company boilerplate', 'The short "about us" paragraph you use today'],
+      ['bios', 'Executive bio and company boilerplate', 'The short "about us" paragraph you use today'],
+      ['resume', 'Resume or CV', 'For each leader we will be positioning'],
       ['footage', 'Existing video footage', 'Raw clips, past videos, interviews'],
     ] },
     { group: 'Story and credibility', items: [
@@ -188,8 +192,9 @@
       ['deck', 'Company overview or pitch deck', ''],
       ['competitors', 'Competitors and peers', 'Who you compete with and who you admire'],
       ['approvals', 'Approval contacts for content and media statements', 'Who signs off, and how to reach them'],
+      ['other', 'Other relevant materials', 'Anything else that helps us tell your story'],
     ] },
-    { group: 'Account access', note: 'Invite us on each platform rather than sharing a login. In the note, tell us who you invited and when.', items: [
+    { group: 'Account access', note: 'Only the platforms in your scope apply: mark the rest Not applicable. Invite us on each one rather than sharing a login, and tell us in the note who you invited and when.', items: [
       ['dns', 'Domain registrar and DNS', ''],
       ['cms', 'Website CMS and hosting', ''],
       ['gbp', 'Google Business Profile', ''],
@@ -214,7 +219,7 @@
   const statusWord = k => (STATUSES.find(([x]) => x === k) || STATUSES[0])[1];
 
   /* ---------- State (saved in this browser) ---------- */
-  const blank = () => ({ v: 1, fields: { company: '', name: '', email: '' }, items: {}, sentAt: null });
+  const blank = () => ({ v: 1, fields: { company: '', name: '', email: '', site: '', socials: '' }, items: {}, sentAt: null });
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE));
@@ -275,6 +280,8 @@
     return [
       `Company: ${f.company.trim() || '(not given)'}`,
       `Contact: ${f.name.trim() || '(not given)'}${f.email.trim() ? ` <${f.email.trim()}>` : ''}`,
+      `Website: ${f.site.trim() || '(not given)'}`,
+      `Social links: ${f.socials.trim() || '(not given)'}`,
       `Progress: ${done} of ${ITEMS.length} complete (Provided or Not applicable)`,
       ...CHECKLIST.flatMap(g => ['', g.group.toUpperCase(), ...g.items.map(([id, label]) => {
         const v = item(id), note = String(v.note || '').trim();
