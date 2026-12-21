@@ -132,7 +132,7 @@ function Gate({ children }) {
         <div className="text-white/80 text-lg font-semibold mb-1">Story Group team</div>
         <div className="text-white/40 text-sm mb-5">Enter the team code to continue.</div>
         <input
-          type="password" inputMode="numeric" autoFocus value={code} onChange={e => setCode(e.target.value)} aria-label="Team code"
+          type="password" autoCapitalize="none" autoCorrect="off" autoFocus value={code} onChange={e => setCode(e.target.value)} aria-label="Team code"
           className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white text-center tracking-widest focus:outline-none focus:border-brand-500/60"
         />
         <button type="submit" className="mt-3 w-full px-4 py-3 rounded-xl bg-brand-500 text-white font-semibold">Continue</button>

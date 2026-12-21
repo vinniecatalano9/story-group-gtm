@@ -50,7 +50,7 @@ app.post('/api/gate', (req, res) => {
   const ip = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim(), now = Date.now();
   const list = (gateTries.get(ip) || []).filter(t => now - t < 10 * 6e4);
   if (list.length >= 10) return res.status(429).json({ ok: false, error: 'Too many tries. Wait a few minutes.' });
-  const ok = String((req.body || {}).code || '').trim() === want;
+  const ok = String((req.body || {}).code || '').trim().toLowerCase() === String(want).trim().toLowerCase();  // case doesn't matter
   if (!ok) { list.push(now); gateTries.set(ip, list); }
   res.status(ok ? 200 : 401).json({ ok });
 });
