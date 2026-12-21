@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Routes, Route, NavLink } from 'react-router-dom';
 import Dashboard from './pages/Dashboard';
 import Leads from './pages/Leads';
@@ -102,8 +103,48 @@ function Nav() {
   );
 }
 
+// Passcode screen (12/20): the client-facing /onboarding/ page lives on this same address, so the dashboard
+// asks for the team code once per browser. The code is checked by the backend (DASHBOARD_PASSCODE in its .env).
+const GATE_KEY = 'sg-dashboard-gate';
+function Gate({ children }) {
+  const [state, setState] = useState(() => { try { return localStorage.getItem(GATE_KEY) === 'ok' ? 'open' : 'checking'; } catch { return 'checking'; } });
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    if (state !== 'checking') return;
+    fetch(`${API}/api/gate`).then(r => r.json()).then(j => setState(j && j.required === false ? 'open' : 'locked')).catch(() => setState('locked'));
+  }, [state]);
+  if (state === 'open') return children;
+  if (state === 'checking') return null;
+  const submit = async e => {
+    e.preventDefault();
+    setMsg('');
+    try {
+      const r = await fetch(`${API}/api/gate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) { try { localStorage.setItem(GATE_KEY, 'ok'); } catch { /* ignore */ } setState('open'); }
+      else { setMsg(j.error || 'That code is not right.'); setCode(''); }
+    } catch { setMsg("Couldn't reach the server. Try again."); }
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center px-6">
+      <form onSubmit={submit} className="w-full max-w-xs text-center">
+        <div className="text-white/80 text-lg font-semibold mb-1">Story Group team</div>
+        <div className="text-white/40 text-sm mb-5">Enter the team code to continue.</div>
+        <input
+          type="password" inputMode="numeric" autoFocus value={code} onChange={e => setCode(e.target.value)} aria-label="Team code"
+          className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white text-center tracking-widest focus:outline-none focus:border-brand-500/60"
+        />
+        <button type="submit" className="mt-3 w-full px-4 py-3 rounded-xl bg-brand-500 text-white font-semibold">Continue</button>
+        <div className="mt-3 text-sm text-red-300 min-h-[1.25rem]">{msg}</div>
+      </form>
+    </div>
+  );
+}
+
 export default function App() {
   return (
+    <Gate>
     <div className="min-h-screen">
       <Nav />
       <main className="max-w-7xl mx-auto px-6 py-6">
@@ -121,5 +162,6 @@ export default function App() {
         </Routes>
       </main>
     </div>
+    </Gate>
   );
 }

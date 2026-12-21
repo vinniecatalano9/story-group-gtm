@@ -39,6 +39,22 @@ app.use('/api/scorecard', require('./routes/scorecard'));
 app.use('/api/crosschannel', require('./routes/crosschannel')); // LinkedIn reply stops email and the reverse; off unless CROSS_CHANNEL_STOP is set
 app.use('/api/subseq-enroll', require('./routes/subseqEnroll')); // reply follow-up auto-enroll; off unless SUBSEQ_AUTO_ENROLL is set
 
+// Dashboard passcode (12/20): the dashboard shares its web address with the client-facing /onboarding/ page,
+// so the React app asks for a code before it shows anything. The code lives in .env only (this repo is public).
+// DASHBOARD_PASSCODE unset = no gate. This hides the screens; it does not lock the data routes themselves.
+const gateTries = new Map();
+app.get('/api/gate', (req, res) => res.json({ required: !!process.env.DASHBOARD_PASSCODE }));
+app.post('/api/gate', (req, res) => {
+  const want = process.env.DASHBOARD_PASSCODE;
+  if (!want) return res.json({ ok: true });
+  const ip = String(req.get('x-forwarded-for') || req.ip || '').split(',')[0].trim(), now = Date.now();
+  const list = (gateTries.get(ip) || []).filter(t => now - t < 10 * 6e4);
+  if (list.length >= 10) return res.status(429).json({ ok: false, error: 'Too many tries. Wait a few minutes.' });
+  const ok = String((req.body || {}).code || '').trim() === want;
+  if (!ok) { list.push(now); gateTries.set(ip, list); }
+  res.status(ok ? 200 : 401).json({ ok });
+});
+
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });

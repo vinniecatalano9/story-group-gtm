@@ -133,10 +133,9 @@
     <p>A few things we need before kickoff, so we can start strong. Mark each item as you go and share a link or a short note. Your progress saves in this browser, so you can come back any time.</p>
   </section>
   <div class="safety" role="note">
-    <span class="ic" aria-hidden="true">!</span>
+    <span class="ic" aria-hidden="true">i</span>
     <div>
-      <p><b>Please never send us passwords.</b> For account access, <span id="inviteLine">invite Story Group as a user, admin, delegate or partner on each platform</span>. For files, share a Google Drive or Dropbox link.</p>
-      <p>This form has no password or payment fields, and we will never ask you for a password.</p>
+      <p><b>How to share with us.</b> For account access, <span id="inviteLine">invite Story Group as a user, admin, delegate or partner on each platform</span>. For files, share a Google Drive or Dropbox link.</p>
     </div>
   </div>
 
@@ -244,7 +243,7 @@
               ${STATUSES.map(([k, w]) => `<label class="st s-${k}"><input type="radio" name="st-${id}" value="${k}" /><span>${esc(w)}</span></label>`).join('')}
             </fieldset>
             <div class="i-note"><input type="text" data-note="${id}" aria-label="${esc(label)}: share link or note" autocomplete="off"
-              placeholder="${g.group === 'Account access' ? 'Who you invited. Never a password.' : 'Link or a note. Never a password.'}" /></div>
+              placeholder="${g.group === 'Account access' ? 'Who you invited, or a note' : 'Link or a note'}" /></div>
           </div>`).join('')}</div>
       </section>`).join('');
     $('#sendNum').textContent = pad(CHECKLIST.length + 2);
