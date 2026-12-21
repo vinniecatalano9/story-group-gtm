@@ -489,6 +489,9 @@ async function briefTodaysCalls({ send = true, force = false } = {}) {
 // both brief the same calls (the ledger is only written after sending).
 let running = false;
 async function runPrecallBrief(opts) {
+  // Master switch (Vincent 12/21): PRECALL_BRIEF=off stops every pass, cron and manual,
+  // before any calendar read, research, Telegram or email.
+  if (process.env.PRECALL_BRIEF === 'off') return { calls: 0, sent: false, off: true };
   if (running) {
     console.log('[precall-brief] Previous pass still running, skipping this one');
     return { calls: 0, sent: false, busy: true };
