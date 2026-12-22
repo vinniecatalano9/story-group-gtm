@@ -163,7 +163,17 @@ async function checkCalls() {
       }
       if (!LABEL[r.outcome] || (r.outcome === 'meeting' && isNaN(new Date(r.meeting_at)))) {
         await ref.update({ timeline: FieldValue.arrayUnion({ at: new Date(), kind: 'note', text: `Call read, outcome unclear: ${r.reason || ''}` }), talk_asked_at: new Date() });
-        await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Their follow ups are paused until you set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`);
+        const noShow = require('./noShow');
+        const call = booked && { email: lead.email, start: lead.meeting_at, name: cadence.fullName(lead), phone: lead.phone };
+        // Nothing on the booked call's recording: most likely a no-show. One card per
+        // meeting, however many empty recordings it left (one call left two, 12/22).
+        if (booked && !(text && text.length > 200)) {
+          const sent = await noShow.askOnce(call, `📞 Call with <b>${cadence.esc(call.name)}</b>: there's nothing to go on in the recording. If they didn't show, tap the button or say so here. If you did talk, set the outcome on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`).catch(() => 'failed');
+          if (sent !== 'failed') { if (sent === 'sent') out.asked++; continue; }
+        }
+        const card = booked ? await noShow.saveCard(call).catch(() => null) : null;
+        const extra = card ? { reply_markup: noShow.markup(card.id) } : {};
+        await cadence.needsYou('set the call outcome', `📞 Call with <b>${cadence.esc(cadence.fullName(lead))}</b>: I couldn't tell the outcome (${cadence.esc(r.reason || 'unclear')}). Their follow ups are paused until you set it on the Ad Leads page: ${cadence.DASHBOARD_URL()}${link}`, extra);
         out.asked++;
         continue;
       }

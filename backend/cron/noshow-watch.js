@@ -4,7 +4,7 @@
 //
 // Every 10 minutes: each prospect meeting on Vincent's calendar that started 30 to 150 minutes ago is checked
 // once for signs the call happened:
-//   - Fireflies: a recording of that meeting 10+ minutes long, or one with a second speaker
+//   - Fireflies: a recording of that meeting 10+ minutes long, or one with a second speaker (phone recordings don't count)
 //   - RingCentral: a connected call with the lead's number, 90+ seconds, from 30 min before the start until now
 //     (a shorter connected call means ask Vincent on Telegram, never mark a no-show)
 // If something is still going on (Fireflies is live in a meeting, a RingCentral call is in progress, a short
@@ -61,7 +61,9 @@ function isRecordingOf(t, event, prospectEmails) {
 async function firefliesSignal(event, prospectEmails, recent, active) {
   const matches = t => isRecordingOf(t, event, prospectEmails);
   if ((active || []).some(m => (event.meetLink && m.meeting_link && norm(m.meeting_link) === norm(event.meetLink)) || norm(m.title) === norm(event.title))) return 'wait';
-  const found = recent.filter(matches);
+  // Phone recordings carry the lead's email too, and a voicemail has two voices (their greeting, then Vincent):
+  // one counted as a show on 12/22. RingCentral's own call length decides those, in phoneSignal.
+  const found = recent.filter(t => matches(t) && !/^ringcentral call/i.test(t.title || ''));
   if (!found.length) return 'absent';
   for (const t of found) {
     if ((t.duration || 0) >= MEET_MIN_MINUTES) return 'show';
@@ -116,10 +118,11 @@ async function findAppointment(contactId, event) {
 }
 
 /** Move Vincent's own open deals for this contact to No Show, or to Show. */
-async function moveDeal(contactId, to) {
+async function moveDeal(contactId, to, alsoFrom = []) {
   const pipes = await ghl.pipelines();
   const from = { LMD_Ads: ['Inbound Lead', 'Lead Assigned', 'Contact #1', 'Booked Meeting'], Sales: ['Booked Closing Call'] };
   if (to === 'Show') for (const k of Object.keys(from)) from[k].push('No Show');
+  for (const k of Object.keys(from)) from[k].push(...alsoFrom);
   const out = [];
   for (const o of await ghl.oppsFor(contactId)) {
     const p = pipes.find(x => x.id === o.pipelineId);
@@ -183,13 +186,28 @@ async function checkOne(event, ctx, { dryRun }) {
   return { ...base, verdict: 'noshow', contactId: contact.id, action: `appointment marked noshow; GHL sends the rebook email and makes the call task${deal.length ? '; ' + deal.join(', ') : ''}` };
 }
 
-async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GIVE_UP_MIN } = {}) {
-  if (!enabled() && !dryRun) return { skipped: 'NOSHOW_WATCH=off' };
-  if (!ghl.isConfigured()) return { skipped: 'GHL not configured' };
-  const events = (await calendar.getEventsStartedBetween(new Date(now - windowMin * 60e3), new Date(now - WAIT_MIN * 60e3)))
+/** Can't tell: a Reply Bot card with a No-show button (12/22), once per meeting. Plain Work Bot line if that fails. */
+async function askVincent(e, r) {
+  const plain = `❓ Did they show? ${e.title} (${r.email || ''}): ${r.action}.`;
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const p = prospectsOf(e)[0];
+  const sent = await require('../services/noShow').askOnce({ email: p.email, start: e.start, name: p.name || e.title, phone: r.phone, eventId: e.id }, esc(plain))
+    .catch(err => { console.warn('[noshow-watch] card:', err.message); return 'failed'; });
+  if (sent === 'failed') await sendTelegram(plain).catch(() => {});
+}
+
+/** Prospect calls Vincent booked that started in this window, minus declined and internal ones. */
+async function startedCalls(from, to) {
+  return (await calendar.getEventsStartedBetween(from, to))
     .filter(e => e.organizerIsMe && !INTERNAL_TITLES.test(e.title) && prospectsOf(e).length && !e.attendees.some(a => a.self && a.response === 'declined')
       // Every guest declined the invite: not a no-show (the decline watch checks in with them, 12/7).
       && !prospectsOf(e).every(a => a.response === 'declined'));
+}
+
+async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GIVE_UP_MIN } = {}) {
+  if (!enabled() && !dryRun) return { skipped: 'NOSHOW_WATCH=off' };
+  if (!ghl.isConfigured()) return { skipped: 'GHL not configured' };
+  const events = await startedCalls(new Date(now - windowMin * 60e3), new Date(now - WAIT_MIN * 60e3));
   if (!events.length) return { checked: 0, results: [] };
 
   const ctx = { recent: await fireflies.getRecentTranscripts(30).catch(() => []), active: await activeFirefliesMeetings() };
@@ -211,8 +229,9 @@ async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GI
     results.push(r);
     if (dryRun) continue;
     await ref.set({ ...r, checked_at: new Date().toISOString() }, { merge: true });
-    if (r.verdict === 'unsure') await sendTelegram(`❓ Did they show? ${e.title} (${r.email || ''}): ${r.action}.`).catch(() => {});
+    if (r.verdict === 'unsure') await askVincent(e, r);
     if (r.verdict === 'noshow') {
+      await require('../services/noShow').closeCard(r.email, e.start).catch(() => {});
       const who = r.email || r.event;
       await sendTelegram(`🚫 No-show: ${e.title} (${who}). No Meet recording with them and no RingCentral call. ${r.action}.`).catch(() => {});
       console.log(`[noshow-watch] no-show ${e.title}: ${r.action}`);
@@ -221,4 +240,4 @@ async function runNoShowWatch({ dryRun = false, now = new Date(), windowMin = GI
   return { checked: results.length, results };
 }
 
-module.exports = { runNoShowWatch, phoneFromDescription };
+module.exports = { runNoShowWatch, phoneFromDescription, startedCalls, prospectsOf, findAppointment, moveDeal, ledger, firefliesSignal };
