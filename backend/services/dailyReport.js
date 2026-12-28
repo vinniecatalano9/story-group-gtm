@@ -171,8 +171,17 @@ async function facts({ now = new Date() } = {}) {
 
 const text = f => [`Daily Sales Report, ${z.DOW[f.day.dow]} ${f.day.m}/${f.day.d}`, 'Vincent Catalano', '', ...f.rows.map(([k, v]) => `${k}: ${v === null ? '[couldn\'t read]' : v}`)].join('\n');
 
+// DAILY_REPORT_PAUSED_UNTIL=YYYY-MM-DD in .env: no prompt before that day (Central);
+// it starts again on its own that day. Vincent, 12/28, over the holidays.
+function pausedUntil(now = new Date()) {
+  const until = String(process.env.DAILY_REPORT_PAUSED_UNTIL || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(until) && z.dayKey(z.parts(now, CT)) < until ? until : null;
+}
+
 async function run({ send = true, now = new Date() } = {}) {
   if (!z.isWeekday(z.parts(now, CT))) return { skipped: 'not a working day' };
+  const paused = send && pausedUntil(now);
+  if (paused) return { skipped: `paused until ${paused}` };
   const f = await facts({ now });
   const t = text(f);
   if (send) {
@@ -181,4 +190,4 @@ async function run({ send = true, now = new Date() } = {}) {
   return { text: t, down: f.down };
 }
 
-module.exports = { run, facts, text, ownerCheck, leadWindow };
+module.exports = { run, facts, text, ownerCheck, leadWindow, pausedUntil };
